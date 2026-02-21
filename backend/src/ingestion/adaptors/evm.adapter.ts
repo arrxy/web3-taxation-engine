@@ -18,6 +18,44 @@ export class EvmAdapter implements ChainAdapter {
 
   constructor(private rpcUrl: string) {}
 
+  private tokenCache: Record<string, {
+    name: string;
+    symbol: string;
+    decimals: number;
+  }> = {};
+
+  private async resolveTokenMetadata(contractAddresses: string[]) {
+  const unknown = contractAddresses.filter(
+    (addr) => !this.tokenCache[addr] && addr !== ZERO_ADDRESS
+  );
+
+  if (unknown.length === 0) return;
+
+  const requests = unknown.map((address, index) =>
+    axios.post(this.rpcUrl, {
+      jsonrpc: '2.0',
+      id: index,
+      method: 'alchemy_getTokenMetadata',
+      params: [address],
+    })
+  );
+
+  const responses = await Promise.all(requests);
+
+  responses.forEach((res, idx) => {
+    const metadata = res.data.result;
+    const address = unknown[idx];
+
+    if (!metadata) return;
+
+    this.tokenCache[address] = {
+      name: metadata.name || 'Unknown',
+      symbol: metadata.symbol || 'UNKNOWN',
+      decimals: metadata.decimals ?? 18,
+    };
+  });
+  }
+
   private async detectChain(): Promise<SupportedChain> {
     if (this.detectedChain) return this.detectedChain;
 
@@ -108,25 +146,45 @@ export class EvmAdapter implements ChainAdapter {
       );
 
       if (incoming.length > 0 && outgoing.length > 0) {
+        const outContract = outgoing[0].rawContract?.address ?? ZERO_ADDRESS;
+
+        const outMeta = outContract === ZERO_ADDRESS
+            ? { name: 'Ether', symbol: 'ETH', decimals: 18 }
+            : this.tokenCache[outContract];
+
+        const inContract = incoming[0].rawContract?.address ?? ZERO_ADDRESS;
+        const inMeta = inContract === ZERO_ADDRESS
+            ? { name: 'Ether', symbol: 'ETH', decimals: 18 }
+            : this.tokenCache[inContract];
+
         normalized.push({
           txHash: hash,
           timestamp,
           assetOut: outgoing[0].asset,
           assetOutSymbol: outgoing[0].asset,
+          assetOutTokenName: outMeta?.name,
           assetOutAddress: outgoing[0].rawContract?.address ?? ZERO_ADDRESS,
           amountOut: Number(outgoing[0].value),
           assetIn: incoming[0].asset,
           assetInSymbol: incoming[0].asset,
+          assetInTokenName: inMeta?.name,
           assetInAddress: incoming[0].rawContract?.address ?? ZERO_ADDRESS,
           amountIn: Number(incoming[0].value),
           chain: this.detectedChain!, // will be set before use
           txType: 'swap',
         });
       } else if (outgoing.length > 0) {
+        const outContract = outgoing[0].rawContract?.address ?? ZERO_ADDRESS;
+
+        const outMeta = outContract === ZERO_ADDRESS
+            ? { name: 'Ether', symbol: 'ETH', decimals: 18 }
+            : this.tokenCache[outContract];
+
         normalized.push({
           txHash: hash,
           timestamp,
           assetOut: outgoing[0].asset,
+          assetOutTokenName: outMeta?.name,
           assetOutSymbol: outgoing[0].asset,
           assetOutAddress: outgoing[0].rawContract?.address ?? ZERO_ADDRESS,
           amountOut: Number(outgoing[0].value),
@@ -134,10 +192,16 @@ export class EvmAdapter implements ChainAdapter {
           txType: 'sell',
         });
       } else if (incoming.length > 0) {
+
+        const inContract = incoming[0].rawContract?.address ?? ZERO_ADDRESS;
+        const inMeta = inContract === ZERO_ADDRESS
+            ? { name: 'Ether', symbol: 'ETH', decimals: 18 }
+            : this.tokenCache[inContract];
         normalized.push({
           txHash: hash,
           timestamp,
           assetIn: incoming[0].asset,
+          assetInTokenName: inMeta?.name,
           assetInSymbol: incoming[0].asset,
           assetInAddress: incoming[0].rawContract?.address ?? ZERO_ADDRESS,
           amountIn: Number(incoming[0].value),
@@ -153,6 +217,17 @@ export class EvmAdapter implements ChainAdapter {
   async fetchAndNormalize(address: string): Promise<UnifiedTransaction[]> {
     const chain = await this.detectChain();
     const raw = await this.fetchTransactions(address);
+
+    const allContracts = new Set<string>();
+
+    for (const tx of raw) {
+      const addr = tx.rawContract?.address;
+      if (addr && addr !== ZERO_ADDRESS) {
+        allContracts.add(addr.toLowerCase());
+      }
+    }
+
+    await this.resolveTokenMetadata([...allContracts]);
     const normalized = this.normalizeTransactions(raw, address);
 
     // ensure chain is set (safe assignment)

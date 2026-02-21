@@ -41,6 +41,8 @@ private buildAccountDetails(txns: UnifiedTransaction[]) {
     chain: string;
     address: string;
     amount: number;
+    name?: string;
+    symbol?: string;
   }> = {};
 
   for (const tx of txns) {
@@ -52,6 +54,8 @@ private buildAccountDetails(txns: UnifiedTransaction[]) {
         balances[key] = {
           chain: tx.chain || '',
           address: tx.assetInAddress,
+          name: tx.assetInTokenName || '',
+          symbol: tx.assetInSymbol || '',
           amount: 0
         };
       }
@@ -66,6 +70,8 @@ private buildAccountDetails(txns: UnifiedTransaction[]) {
         balances[key] = {
           chain: tx.chain || '',
           address: tx.assetOutAddress,
+          name: tx.assetOutTokenName || '',
+          symbol: tx.assetOutSymbol || '',
           amount: 0
         };
       }
@@ -107,6 +113,8 @@ async buildAccountSummary(txns: UnifiedTransaction[]) {
         chainId: chain,
         tokenAddress: address,
         balance: round(data.amount),
+        name: data.name || '',
+        symbol: data.symbol || '',
         priceCurrentUSD: round(price),
         valueCurrentUSD: round(data.amount * price),
       };

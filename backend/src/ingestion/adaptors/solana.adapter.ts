@@ -6,6 +6,28 @@ const WSOL_MINT = 'So11111111111111111111111111111111111111112';
 export class SolanaAdapter implements ChainAdapter {
   private HELIUS_API_KEY = process.env.HELIUS_API_KEY || '';
 
+private tokenCache: Record<string, any> = {};
+
+private async resolveTokenMetadata(mints: string[]): Promise<void> {
+  const unknownMints = mints.filter(m => !this.tokenCache[m]);
+
+  if (unknownMints.length === 0) return;
+
+  const url = `https://api.helius.xyz/v0/tokens/metadata?api-key=${this.HELIUS_API_KEY}`;
+
+  const response = await axios.post(url, {
+    mintAccounts: unknownMints,
+  });
+
+  for (const token of response.data) {
+    let t = token;
+    this.tokenCache[token.mint] = {
+      name: token.onChainData?.data?.name || 'Unknown',
+      symbol: token.onChainData?.data?.symbol || 'UNKNOWN',
+    };
+  }
+}
+
 async fetchTransactions(address: string): Promise<any[]> {
   if (!this.HELIUS_API_KEY) {
     throw new Error('HELIUS_API_KEY not set');
@@ -105,6 +127,10 @@ async fetchTransactions(address: string): Promise<any[]> {
           timestamp,
           assetOut: outgoing[0].asset,
           amountOut: outgoing[0].amount,
+          assetOutTokenName: this.tokenCache[outgoing[0].asset]?.name,
+          assetOutSymbol: this.tokenCache[outgoing[0].asset]?.symbol,
+          assetInSymbol: this.tokenCache[incoming[0].asset]?.symbol,
+          assetInTokenName: this.tokenCache[incoming[0].asset]?.name,
           assetIn: incoming[0].asset,
           assetInAddress: incoming[0].asset,
           assetOutAddress: outgoing[0].asset,
@@ -120,6 +146,8 @@ async fetchTransactions(address: string): Promise<any[]> {
           timestamp,
           assetOut: outgoing[0].asset,
           assetOutAddress: outgoing[0].asset,
+          assetOutTokenName: this.tokenCache[outgoing[0].asset]?.name,
+          assetOutSymbol: this.tokenCache[outgoing[0].asset]?.symbol,
           amountOut: outgoing[0].amount,
           chain: 'solana',
           txType: 'sell',
@@ -132,6 +160,8 @@ async fetchTransactions(address: string): Promise<any[]> {
           timestamp,
           assetIn: incoming[0].asset,
           assetInAddress: incoming[0].asset,
+          assetInSymbol: this.tokenCache[incoming[0].asset]?.symbol,
+          assetInTokenName: this.tokenCache[incoming[0].asset]?.name,
           amountIn: incoming[0].amount,
           chain: 'solana',
           txType: 'buy',
@@ -144,6 +174,15 @@ async fetchTransactions(address: string): Promise<any[]> {
 
   async fetchAndNormalize(address: string): Promise<UnifiedTransaction[]> {
     const raw = await this.fetchTransactions(address);
+    const allMints = new Set<string>();
+
+    for (const tx of raw) {
+      for (const t of tx.tokenTransfers || []) {
+        allMints.add(t.mint);
+      }
+    }
+
+    await this.resolveTokenMetadata([...allMints]);
     return this.normalizeTransactions(raw, address);
   }
 }
