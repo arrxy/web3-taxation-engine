@@ -1,0 +1,1 @@
+export const PRICE_ORACLE = 'PRICE_ORACLE';
