@@ -1,0 +1,9 @@
+{
+  "scripts": {
+    "test:tax-engine": "ts-node --project tsconfig.json scripts/test-tax-engine.ts"
+  },
+  "devDependencies": {
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  }
+}
