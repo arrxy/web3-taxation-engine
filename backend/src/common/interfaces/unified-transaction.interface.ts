@@ -7,6 +7,20 @@ export interface UnifiedTransaction {
   amountOut?: number;
   feeAsset?: string;
   feeAmount?: number;
-  chain: 'ethereum' | 'solana';
+  chain?: string;
+  assetInSymbol?: string;
+  assetOutSymbol?: string;
+
+  assetInAddress?: string;
+  assetOutAddress?: string;
   txType: 'buy' | 'sell' | 'swap' | 'transfer';
 }
+
+export type SupportedChain =
+  | 'evm'
+  | 'ethereum'
+  | 'polygon'
+  | 'arbitrum'
+  | 'optimism'
+  | 'base'
+  | 'solana';
