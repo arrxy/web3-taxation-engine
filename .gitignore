@@ -23,7 +23,8 @@ Thumbs.db
 node_modules/
 .pnp
 .pnp.js
-
+package-lock.json
+backend/package-lock.json
 # Testing
 coverage/
 *.log
