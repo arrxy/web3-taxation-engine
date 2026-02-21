@@ -1,8 +1,30 @@
+# Node modules
+node_modules/
+package-lock.json
+# Build output
+dist/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# OS files
+.DS_Store
+Thumbs.db
 # Dependencies
 node_modules/
 .pnp
 .pnp.js
-
+package-lock.json
+backend/package-lock.json
 # Testing
 coverage/
 *.log
@@ -20,6 +42,13 @@ out/
 # IDE
 .vscode/
 .idea/
+
+# Coverage
+coverage/
+
+# TypeScript
+*.tsbuildinfo
+
 *.swp
 *.swo
 *~
@@ -45,3 +74,34 @@ ENV/
 # Data files (if sensitive)
 *.csv
 *.xlsx
+# Node modules
+node_modules/
+
+# Build output
+dist/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Coverage
+coverage/
+
+# TypeScript
+*.tsbuildinfo

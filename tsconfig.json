@@ -1,5 +1,9 @@
 {
   "compilerOptions": {
+    "baseUrl": ".",
+    // "paths": {
+    //   "@backend/*": ["backend/src/*"]
+    // },
     "target": "ES2020",
     "module": "CommonJS",
     "moduleResolution": "node",
@@ -10,6 +14,11 @@
     "rootDir": ".",
     "resolveJsonModule": true
   },
-  "include": ["scripts/**/*.ts", "lib/**/*.ts"],
+  "include": [
+    "backend/**/*.ts",
+    "lib/**/*.ts",
+    "types/**/*.ts",
+    "scripts/**/*.ts"
+  ],
   "exclude": ["node_modules"]
 }
