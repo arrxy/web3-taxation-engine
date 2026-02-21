@@ -19,6 +19,24 @@ pnpm-debug.log*
 # OS files
 .DS_Store
 Thumbs.db
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Testing
+coverage/
+*.log
+
+# Production builds
+dist/
+build/
+out/
+.next/
+
+# Environment variables
+.env
+.env*.local
 
 # IDE
 .vscode/
@@ -29,3 +47,28 @@ coverage/
 
 # TypeScript
 *.tsbuildinfo
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# Python (if backend uses Python)
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+
+# Data files (if sensitive)
+*.csv
+*.xlsx
