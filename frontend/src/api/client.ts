@@ -1,0 +1,293 @@
+import { delay, maybeFail } from "@/lib/mockApi";
+import type {
+  Transaction,
+  PortfolioSnapshot,
+  TaxReport,
+  ScenarioInput,
+  ScenarioResult,
+  ComplianceReport,
+  RiskFlag,
+  AiInsight,
+  Holding,
+  ValidationIssue,
+} from "@/types";
+
+export interface UploadResponse {
+  previewRows: Transaction[];
+  coveragePricedPercent?: number;
+  issues?: ValidationIssue[];
+}
+
+// --- Mock data generators ---
+const MOCK_HOLDINGS: Holding[] = [
+  { asset: "BTC", amount: 0.15, costBasisUsd: 42000, costBasisPerUnit: 280000, currentPriceUsd: 43200, unrealizedGainUsd: 2280, unrealizedGainPercent: 5.43, acquisitionDate: "2024-01-10", lotIds: ["lot-btc-1"] },
+  { asset: "ETH", amount: 2.5, costBasisUsd: 5200, costBasisPerUnit: 2080, currentPriceUsd: 2280, unrealizedGainUsd: 500, unrealizedGainPercent: 9.62, acquisitionDate: "2024-02-01", lotIds: ["lot-eth-1"] },
+  { asset: "SOL", amount: 120, costBasisUsd: 6100, costBasisPerUnit: 50.83, currentPriceUsd: 142, unrealizedGainUsd: 10940, unrealizedGainPercent: 179.3, acquisitionDate: "2023-11-15", lotIds: ["lot-sol-1", "lot-sol-2"] },
+  { asset: "USDC", amount: 5000, costBasisUsd: 5000, costBasisPerUnit: 1, currentPriceUsd: 1, unrealizedGainUsd: 0, unrealizedGainPercent: 0, lotIds: ["lot-usdc-1"] },
+];
+
+const MOCK_TXS: Transaction[] = [
+  { id: "tx-1", timestamp: "2024-01-10T14:00:00Z", assetIn: "USD", assetOut: "BTC", amountIn: 4200, amountOut: 0.05, priceUsd: 42000, source: "binance", txType: "buy", classificationConfidence: 0.98 },
+  { id: "tx-2", timestamp: "2024-02-01T09:30:00Z", assetIn: "USD", assetOut: "ETH", amountIn: 2600, amountOut: 1.25, priceUsd: 2080, source: "binance", txType: "buy", classificationConfidence: 0.99 },
+  { id: "tx-3", timestamp: "2023-11-15T16:00:00Z", assetIn: "USDC", assetOut: "SOL", amountIn: 3050, amountOut: 60, priceUsd: 50.83, source: "jupiter", txType: "swap", classificationConfidence: 0.95 },
+  { id: "tx-4", timestamp: "2024-03-10T11:00:00Z", assetIn: "SOL", assetOut: "USDC", amountIn: 10, amountOut: 1420, priceUsd: 142, source: "phantom", txType: "sell", classificationConfidence: 0.97 },
+  { id: "tx-5", timestamp: "2024-03-12T08:00:00Z", assetIn: "SOL", assetOut: "THAD", amountIn: 5, amountOut: 1000, priceUsd: undefined, source: "jupiter", txType: "swap", classificationConfidence: 0.6 },
+  ...Array.from({ length: 20 }, (_, i) => ({
+    id: `tx-${i + 6}`,
+    timestamp: new Date(Date.now() - (i + 1) * 86400000 * 7).toISOString(),
+    assetIn: i % 2 ? "USDC" : "SOL",
+    assetOut: i % 2 ? "SOL" : "USDC",
+    amountIn: 100 + i * 10,
+    amountOut: 1 + i * 0.5,
+    priceUsd: 140 + Math.random() * 10,
+    source: ["binance", "phantom", "jupiter"][i % 3] as "binance" | "phantom" | "jupiter",
+    txType: ["buy", "sell", "swap"][i % 3] as "buy" | "sell" | "swap",
+    classificationConfidence: 0.85 + Math.random() * 0.1,
+  })),
+];
+
+function mockPortfolioSnapshot(): PortfolioSnapshot {
+  const unrealized = MOCK_HOLDINGS.reduce((s, h) => s + h.unrealizedGainUsd, 0);
+  const totalValue = MOCK_HOLDINGS.reduce((s, h) => s + (h.amount * (h.currentPriceUsd ?? h.costBasisPerUnit)), 0);
+  return {
+    asOf: new Date().toISOString(),
+    totalValueUsd: totalValue,
+    holdings: MOCK_HOLDINGS,
+    unrealizedGainsUsd: unrealized,
+    realizedGainsYtdUsd: 18200,
+    estimatedTaxIfSellNowUsd: 125990,
+    dataCoveragePercent: 92,
+    pricedCount: 23,
+    missingPriceCount: 2,
+  };
+}
+
+function mockTaxReport(): TaxReport {
+  return {
+    asOf: new Date().toISOString(),
+    shortTermGainsUsd: 8200,
+    longTermGainsUsd: 10000,
+    totalRealizedGainsUsd: 18200,
+    estimatedTaxOwedUsd: 14200,
+    effectiveRatePercent: 22,
+    byAsset: [
+      { asset: "SOL", shortTerm: 5200, longTerm: 3000 },
+      { asset: "ETH", shortTerm: 2000, longTerm: 0 },
+      { asset: "BTC", shortTerm: 1000, longTerm: 7000 },
+    ],
+  };
+}
+
+function mockScenarioResult(input: ScenarioInput): ScenarioResult {
+  const quarters = Array.from({ length: input.horizonQuarters }, (_, i) => ({
+    quarter: i + 1,
+    year: 2024,
+    salesUsd: 78000 + i * 5000,
+    taxUsd: 18000 + i * 2000,
+    proceedsUsd: 60000 + i * 3000,
+    holdingsRemainingUsd: 220000 - (i + 1) * 55000,
+  }));
+  return {
+    id: `sc-${Date.now()}`,
+    input,
+    netProceedsUsd: 245000,
+    totalTaxUsd: 72000,
+    realizedGainsUsd: 95000,
+    effectiveRatePercent: 22.5,
+    riskScore: 35,
+    byQuarter: quarters,
+    holdingsRemaining: MOCK_HOLDINGS.map((h) => ({ ...h, amount: h.amount * 0.5 })),
+    runAt: new Date().toISOString(),
+  };
+}
+
+function mockComplianceReport(): ComplianceReport {
+  const flags: RiskFlag[] = [
+    { id: "rf-1", category: "missing_price", severity: "high", title: "Missing price for THAD swap", description: "3 tx(s) have no USD price; tax estimate may be understated.", impactedEstimateMinUsd: 50, impactedEstimateMaxUsd: 200, txIds: ["tx-5"] },
+    { id: "rf-2", category: "unclassified_tx", severity: "medium", title: "Unclassified DeFi swap", description: "1 swap could not be auto-classified.", txIds: ["tx-5"] },
+    { id: "rf-3", category: "transfer_ambiguity", severity: "low", title: "Transfer between own wallets", description: "2 transfers may be same owner; no tax impact if so.", txIds: [] },
+  ];
+  return {
+    asOf: new Date().toISOString(),
+    auditRiskScore: 42,
+    flags,
+    missingPriceCount: 3,
+    unclassifiedTxCount: 1,
+    transferAmbiguityCount: 2,
+  };
+}
+
+// --- API functions ---
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
+
+/**
+ * Upload CSV file(s) to backend. Backend processes CSV and returns normalized JSON (transactions).
+ * Expect backend response: { previewRows: Transaction[], coveragePricedPercent?: number, issues?: ValidationIssue[] }.
+ */
+export async function ingestUpload(files: File[]): Promise<UploadResponse> {
+  if (API_BASE) {
+    const formData = new FormData();
+    files.forEach((f) => formData.append("files", f));
+    const res = await fetch(`${API_BASE}/api/upload`, { method: "POST", body: formData });
+    if (!res.ok) throw new Error("Upload failed");
+    return res.json();
+  }
+  await delay();
+  maybeFail(false, "Upload failed");
+  const previewRows = MOCK_TXS.slice(0, 25);
+  return { previewRows, coveragePricedPercent: 92, issues: [] };
+}
+
+export async function getPortfolioSnapshot(): Promise<PortfolioSnapshot> {
+  await delay();
+  maybeFail(false, "Portfolio fetch failed");
+  return mockPortfolioSnapshot();
+}
+
+export async function getTransactions(filters?: { source?: string; txType?: string }): Promise<Transaction[]> {
+  await delay();
+  maybeFail(false, "Transactions fetch failed");
+  let out = [...MOCK_TXS];
+  if (filters?.source) out = out.filter((t) => t.source === filters.source);
+  if (filters?.txType) out = out.filter((t) => t.txType === filters.txType);
+  return out;
+}
+
+export async function getTaxReport(): Promise<TaxReport> {
+  await delay();
+  maybeFail(false, "Tax report failed");
+  return mockTaxReport();
+}
+
+export async function runScenarioSimulation(input: ScenarioInput): Promise<ScenarioResult> {
+  await delay();
+  maybeFail(false, "Simulation failed");
+  return mockScenarioResult(input);
+}
+
+export async function getTrueMarketsPrices(
+  range: { from: string; to: string },
+  assets: string[]
+): Promise<{ asset: string; date: string; priceUsd: number }[]> {
+  await delay();
+  maybeFail(true, "TrueMarkets price service unavailable");
+  const out: { asset: string; date: string; priceUsd: number }[] = [];
+  const days = 30;
+  for (const asset of assets) {
+    const base = asset === "BTC" ? 43000 : asset === "ETH" ? 2250 : 140;
+    for (let d = 0; d < days; d++) {
+      out.push({
+        asset,
+        date: new Date(Date.now() - d * 86400000).toISOString().slice(0, 10),
+        priceUsd: base + (Math.random() - 0.5) * base * 0.05,
+      });
+    }
+  }
+  return out;
+}
+
+export async function getNemotronInsights(
+  _portfolio: PortfolioSnapshot,
+  _scenario: ScenarioResult | null,
+  _prices: { asset: string; date: string; priceUsd: number }[]
+): Promise<AiInsight> {
+  await delay();
+  try {
+    maybeFail(true, "Nemotron inference unavailable");
+    return {
+      sponsor: "nemotron",
+      timestamp: new Date().toISOString(),
+      coveragePercent: 92,
+      inputsUsed: ["portfolio snapshot", "scenario result", "price history"],
+      summaryBullets: [
+        "Tax risk summary: 18% short-term exposure; consider holding SOL 32+ days for long-term rate.",
+        "Exposure analysis: BTC/ETH/SOL mix is volatile; USDC provides stability.",
+        "Behavioral insights: High DEX swap count (92) may trigger audit scrutiny.",
+      ],
+      details: "Portfolio intelligence generated from transaction history and scenario output.",
+    };
+  } catch {
+    return {
+      sponsor: "nemotron",
+      timestamp: new Date().toISOString(),
+      inputsUsed: ["portfolio snapshot"],
+      summaryBullets: [
+        "Fallback: Top gainers SOL (+179%), ETH (+9.6%), BTC (+5.4%).",
+        "Short-term exposure: SOL 60 units, ETH 1.25 units.",
+      ],
+      error: "Nemotron inference unavailable",
+    };
+  }
+}
+
+export async function getClaudeStrategy(_scenario: ScenarioResult, _taxReport: TaxReport): Promise<AiInsight> {
+  await delay();
+  try {
+    maybeFail(true, "Claude strategy service unavailable");
+    return {
+      sponsor: "claude",
+      timestamp: new Date().toISOString(),
+      coveragePercent: 100,
+      inputsUsed: ["scenario result", "tax report"],
+      summaryBullets: [
+        "Holding SOL 32 more days converts gains to long-term, reducing estimated tax by 18%.",
+        "Selling 25% per quarter smooths tax burden and may keep you in a lower bracket.",
+        "Consider tax-loss harvesting on ETH lot acquired Feb 2024 if you have offsetting gains.",
+      ],
+      details: "Strategy explanation based on current tax rules and your scenario.",
+    };
+  } catch {
+    return {
+      sponsor: "claude",
+      timestamp: new Date().toISOString(),
+      inputsUsed: ["scenario result"],
+      summaryBullets: [
+        "Rule-based fallback: Prefer long-term holding (>12 months) for lower rates.",
+        "Spread sales across quarters to manage bracket.",
+      ],
+      error: "Claude strategy service unavailable",
+    };
+  }
+}
+
+export async function getAugustCompliance(_portfolio: PortfolioSnapshot, _transactions: Transaction[]): Promise<AiInsight> {
+  await delay();
+  try {
+    maybeFail(true, "August compliance service unavailable");
+    return {
+      sponsor: "august",
+      timestamp: new Date().toISOString(),
+      coveragePercent: 88,
+      inputsUsed: ["portfolio snapshot", "transactions"],
+      summaryBullets: [
+        "HIGH AUDIT RISK: 92 DeFi swaps; ensure cost basis is documented.",
+        "Missing 3 price data points; resolve before filing.",
+        "Unclear cost basis on 1 swap (tx-5); classify or override.",
+      ],
+      details: "Compliance flags from August risk engine.",
+    };
+  } catch {
+    return {
+      sponsor: "august",
+      timestamp: new Date().toISOString(),
+      inputsUsed: ["transactions"],
+      summaryBullets: [
+        "Rule-based flags: Check missing prices (3 tx), unclassified (1), transfer ambiguity (2).",
+      ],
+      error: "August compliance service unavailable",
+    };
+  }
+}
+
+export async function resolveComplianceFlag(flagId: string, resolution: "fixed" | "ignored"): Promise<{ success: boolean }> {
+  await delay();
+  maybeFail(false, "Resolve failed");
+  return { success: true };
+}
+
+export async function getComplianceReport(): Promise<ComplianceReport> {
+  await delay();
+  maybeFail(false, "Compliance report failed");
+  return mockComplianceReport();
+}
