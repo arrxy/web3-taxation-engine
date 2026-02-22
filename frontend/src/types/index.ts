@@ -64,10 +64,13 @@ export interface TaxReport {
   byAsset: { asset: string; shortTerm: number; longTerm: number }[];
 }
 
-export type ScenarioPreset = "sell_now" | "sell_25_quarterly" | "hold_long_term" | "custom";
+export type ScenarioPreset = "sell_all" | "sell_over_time" | "hold_longer";
+
+export type TimeRangeMonths = 3 | 6 | 9 | 12;
 
 export interface ScenarioInput {
   preset?: ScenarioPreset;
+  timeRangeMonths?: TimeRangeMonths;
   startDate: string;
   horizonQuarters: 1 | 2 | 3 | 4;
   scheduleByQuarter?: number[]; // e.g. [25,25,25,25] = sell 25% each quarter
@@ -77,7 +80,6 @@ export interface ScenarioInput {
   maximizeProceeds: boolean;
   onlySellLongTermEligible: boolean;
   filingStatus?: string;
-  bracketPercent?: number;
 }
 
 export interface ScenarioResult {
@@ -172,6 +174,39 @@ export interface IngestResponse {
     totalCurrentUSD: number;
   };
   transactions: IngestTransaction[];
+}
+
+/** Simulate API: monthly schedule row from backend */
+export interface SimulateScheduleRow {
+  month: number;
+  soldUSD: number;
+  remainingUSD: number;
+}
+
+/** Simulate API: scenarioResult from POST /simulate */
+export interface SimulateScenarioResult {
+  scenario: string;
+  months?: number;
+  tokens?: string[];
+  finalPortfolioValueUSD?: number;
+  portfolioValueUSD?: number;
+  deltaFromCurrent?: number;
+  schedule?: SimulateScheduleRow[];
+  portfolio?: { months: number; expectedValueUSD: number }[];
+}
+
+/** Simulate API: aiInsights from POST /simulate */
+export interface SimulateAiInsights {
+  risk_summary?: string;
+  behavioral_insights?: string;
+  exposure_analysis?: string;
+  actionable_insights?: string[];
+  raw?: string;
+}
+
+export interface SimulateApiResponse {
+  scenarioResult: SimulateScenarioResult;
+  aiInsights: SimulateAiInsights;
 }
 
 // Upload / ingest

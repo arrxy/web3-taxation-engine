@@ -4,10 +4,9 @@ import type { ScenarioPreset } from "@/types";
 import HudCard from "@/components/ui/HudCard";
 
 const PRESETS: { id: ScenarioPreset; label: string }[] = [
-  { id: "sell_now", label: "Sell now" },
-  { id: "sell_25_quarterly", label: "Sell 25% quarterly" },
-  { id: "hold_long_term", label: "Hold until long-term" },
-  { id: "custom", label: "Custom" },
+  { id: "sell_all", label: "Liquidate now" },
+  { id: "sell_over_time", label: "Sell over time" },
+  { id: "hold_longer", label: "Hold longer" },
 ];
 
 type Props = {

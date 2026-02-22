@@ -5,6 +5,7 @@ import type { AppStatus, ExplainabilityContext, IngestResponse } from "@/types";
 
 const HAS_UPLOADED_KEY = "crypto-tax-has-uploaded";
 const WALLET_DATA_KEY = "crypto-tax-wallet-data";
+const WALLET_ADDRESS_KEY = "crypto-tax-wallet-address";
 
 interface AppStateValue {
   status: AppStatus;
@@ -20,6 +21,8 @@ interface AppStateValue {
   setHasUploaded: (v: boolean) => void;
   walletData: IngestResponse | null;
   setWalletData: (data: IngestResponse | null) => void;
+  walletAddress: string | null;
+  setWalletAddress: (address: string | null) => void;
 }
 
 const AppStateContext = createContext<AppStateValue | null>(null);
@@ -32,6 +35,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [explainabilityOpen, setExplainabilityOpen] = useState(false);
   const [hasUploaded, setHasUploadedState] = useState(false);
   const [walletData, setWalletDataState] = useState<IngestResponse | null>(null);
+  const [walletAddress, setWalletAddressState] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -39,8 +43,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     try {
       const raw = localStorage.getItem(WALLET_DATA_KEY);
       if (raw) setWalletDataState(JSON.parse(raw) as IngestResponse);
+      const addr = localStorage.getItem(WALLET_ADDRESS_KEY);
+      if (addr) setWalletAddressState(addr);
     } catch {
       localStorage.removeItem(WALLET_DATA_KEY);
+      localStorage.removeItem(WALLET_ADDRESS_KEY);
     }
   }, []);
 
@@ -60,6 +67,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const setWalletAddress = (address: string | null) => {
+    setWalletAddressState(address);
+    if (typeof window !== "undefined") {
+      if (address) localStorage.setItem(WALLET_ADDRESS_KEY, address);
+      else localStorage.removeItem(WALLET_ADDRESS_KEY);
+    }
+  };
+
   const value: AppStateValue = {
     status,
     setStatus,
@@ -74,6 +89,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setHasUploaded,
     walletData,
     setWalletData,
+    walletAddress,
+    setWalletAddress,
   };
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;

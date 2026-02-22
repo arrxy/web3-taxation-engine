@@ -8,7 +8,7 @@ import PortfolioValueCard from "@/components/portfolio/PortfolioValueCard";
 import UnrealizedGainsCard from "@/components/portfolio/UnrealizedGainsCard";
 import RealizedGainsYTDCard from "@/components/portfolio/RealizedGainsYTDCard";
 import EstimatedTaxIfSellNowCard from "@/components/portfolio/EstimatedTaxIfSellNowCard";
-import DataCoverageCard from "@/components/portfolio/DataCoverageCard";
+import WalletAddressCard from "@/components/portfolio/WalletAddressCard";
 import HoldingsTable from "@/components/portfolio/HoldingsTable";
 import TransactionTimelineTable from "@/components/portfolio/TransactionTimelineTable";
 import GainsOverTimeChart from "@/charts/GainsOverTimeChart";
@@ -18,7 +18,7 @@ import AIInsightsPanel from "@/components/portfolio/AIInsightsPanel";
 import MetricDrilldownModal from "@/components/portfolio/MetricDrilldownModal";
 
 export default function PortfolioPage() {
-  const { walletData } = useAppState();
+  const { walletData, walletAddress } = useAppState();
   const [snapshot, setSnapshot] = useState<PortfolioSnapshot | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
@@ -74,13 +74,13 @@ export default function PortfolioPage() {
         <UnrealizedGainsCard value={unrealizedValue} percent={unrealizedPct} />
         <RealizedGainsYTDCard value={realizedYtd} />
         <EstimatedTaxIfSellNowCard value={snapshot.estimatedTaxIfSellNowUsd} onDrilldown={() => setDrilldown({ title: "Est. tax (YTD)", formula: "FIFO realized gains (current year) × short-term/long-term rates", txIds: [] })} />
-        <DataCoverageCard percent={snapshot.dataCoveragePercent} priced={snapshot.pricedCount} missing={snapshot.missingPriceCount} />
+        <WalletAddressCard address={walletAddress} />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <div className="xl:col-span-9 grid grid-cols-1 lg:grid-cols-3 gap-6">
           <GainsOverTimeChart transactions={transactions} />
-          <TaxableEventsBreakdownChart />
+          <TaxableEventsBreakdownChart transactions={transactions} />
           <PortfolioCompositionChart holdings={snapshot.holdings} totalValueUsd={snapshot.totalValueUsd} />
         </div>
         <div className="xl:col-span-3">

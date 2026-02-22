@@ -5,7 +5,7 @@ import { simulateSellAll } from "../../recommendation-engine/simulation/sellAll"
 import { simulateSellX } from "../../recommendation-engine/simulation/sellXPercent";
 import { simulateHoldLonger } from "../../recommendation-engine/simulation/holdLonger";
 import { buildAISummary } from "../../recommendation-engine/ai/aiSummaryBuilder";
-import { fetchAIInsights } from "../../recommendation-engine/nemotron";
+import { fetchAIInsights, buildFallbackInsights } from "../../recommendation-engine/nemotron";
 import { fetchMarketSnapshot } from "../../recommendation-engine/trueMarkets";
 import { simulateSellOverTime } from "../../recommendation-engine/simulation/selectedSelling";
 import { filterSelectedTokens } from "../../recommendation-engine/utils/filterSelectedTokens";
@@ -14,51 +14,66 @@ import { filterSelectedTokens } from "../../recommendation-engine/utils/filterSe
 export class SimulateController {
   @Post()
   async simulate(@Body() body: any): Promise<any> {
-    const { wallet, scenario, percent, selectedAssets, months } = body;
+    const { wallet, scenario, percent, selectedAssets, months, portfolioSummary, selectedAssetSymbols } = body;
+    const scenarioType = scenario ?? "sell_over_time";
 
     const tokens = normalizeTokens(wallet.accountDetails.tokens);
+    const selectedTokens =
+      Array.isArray(selectedAssets) && selectedAssets.length > 0
+        ? filterSelectedTokens(tokens, selectedAssets)
+        : tokens;
+    const monthsNum = typeof months === "number" && months >= 1 && months <= 12 ? months : 12;
     const behavior = analyzeTransactions(wallet.transactions);
 
     let result: any;
 
-    if (scenario === "sell_all") {
-      result = simulateSellAll(tokens);
+    if (scenarioType === "sell_all") {
+      result = simulateSellAll(selectedTokens);
     }
 
-    if (scenario === "sell_x") {
-      result = simulateSellX(tokens, percent);
+    if (scenarioType === "sell_x") {
+      result = simulateSellX(selectedTokens, percent);
     }
 
-    if (scenario === "hold_longer") {
+    if (scenarioType === "hold_longer") {
         // ✅ THIS is where CoinGecko data comes from
         const coinGeckoData = await fetchMarketSnapshot(
-          tokens.map(t => t.symbol)
+          selectedTokens.map(t => t.symbol)
         );
     
-        result = simulateHoldLonger(tokens, {
+        const fullProjection = simulateHoldLonger(selectedTokens, {
           tokens: coinGeckoData
         });
+        const maxMonths = monthsNum;
+        const quarterPoints = Math.max(1, Math.ceil(maxMonths / 3));
+        result = {
+          ...fullProjection,
+          portfolio: (fullProjection.portfolio ?? []).filter((row: any) => row.months <= maxMonths).slice(0, quarterPoints),
+          tokens: (fullProjection.tokens ?? []).map((t: any) => ({
+            ...t,
+            projections: (t.projections ?? []).filter((p: any) => p.months <= maxMonths).slice(0, quarterPoints),
+          })),
+        };
       }
     
-    if (scenario === "sell_over_time") {
-  const selectedTokens = filterSelectedTokens(
-    tokens,
-    selectedAssets
-  );
+    if (scenarioType === "sell_over_time") {
+      result = simulateSellOverTime(selectedTokens, monthsNum);
+    }
 
-  result = simulateSellOverTime(
-    selectedTokens,
-    months
-  );
-}
-
-    const aiSummary = buildAISummary(behavior, result, tokens);
-    const aiInsights = await 
-    fetchAIInsights(aiSummary);
+    const aiSummary = buildAISummary(behavior, result, selectedTokens, portfolioSummary, selectedAssetSymbols);
+    let aiInsights: any;
+    try {
+      aiInsights = await fetchAIInsights(aiSummary);
+    } catch {
+      aiInsights = buildFallbackInsights(aiSummary);
+    }
+    if (!aiInsights || typeof aiInsights !== "object") {
+      aiInsights = buildFallbackInsights(aiSummary);
+    }
 
     return {
       scenarioResult: result,
-      aiInsights
+      aiInsights,
     };
   }
 }

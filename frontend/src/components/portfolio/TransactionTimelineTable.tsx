@@ -48,7 +48,10 @@ export default function TransactionTimelineTable({ transactions }: Props) {
   return (
     <HudCard className="overflow-hidden">
       <div className="p-4 border-b border-[var(--borderSoft)] flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold text-[var(--text)]">Transaction timeline</h3>
+        <div>
+          <h3 className="text-sm font-semibold text-[var(--text)]">Transaction timeline</h3>
+          <p className="text-xs text-[var(--muted)] mt-0.5">Current fiscal year</p>
+        </div>
         <div className="flex items-center gap-2">
           <span className="text-xs text-[var(--muted)] uppercase tracking-wider">Filter by</span>
           <select

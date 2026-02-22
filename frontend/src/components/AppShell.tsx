@@ -170,16 +170,20 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               {explainability ? (
                 <div className="space-y-4 text-sm">
                   {explainability.title && <p className="font-medium text-[var(--text)]">{explainability.title}</p>}
-                  {explainability.inputsUsed && explainability.inputsUsed.length > 0 && (
-                    <div>
-                      <p className="text-[var(--muted)] text-xs uppercase tracking-wider mb-1">Inputs used</p>
-                      <div className="flex flex-wrap gap-1">
-                        {explainability.inputsUsed.map((i) => (
-                          <span key={i} className="px-2 py-0.5 rounded bg-[var(--panel2)] text-[var(--text)] text-xs border border-[var(--borderSoft)]">{i}</span>
-                        ))}
+                  {(() => {
+                    const exclude = ["portfolio snapshot", "transactions", "scenario result", "price history"];
+                    const filtered = (explainability.inputsUsed ?? []).filter((i) => !exclude.includes(i.toLowerCase()));
+                    return filtered.length > 0 ? (
+                      <div>
+                        <p className="text-[var(--muted)] text-xs uppercase tracking-wider mb-1">Inputs used</p>
+                        <div className="flex flex-wrap gap-1">
+                          {filtered.map((i) => (
+                            <span key={i} className="px-2 py-0.5 rounded bg-[var(--panel2)] text-[var(--text)] text-xs border border-[var(--borderSoft)]">{i}</span>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    ) : null;
+                  })()}
                   {explainability.assumptions && explainability.assumptions.length > 0 && (
                     <div>
                       <p className="text-[var(--muted)] text-xs uppercase tracking-wider mb-1">Assumptions</p>

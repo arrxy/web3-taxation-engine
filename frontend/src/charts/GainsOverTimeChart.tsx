@@ -52,7 +52,17 @@ export default function GainsOverTimeChart({ transactions = [] }: Props) {
 
   return (
     <HudCard className="p-4">
-      <h3 className="text-sm font-semibold text-[var(--cyan)] mb-4">Gains over time</h3>
+      <h3 className="text-sm font-semibold text-[var(--cyan)] mb-1">Gains over time (YTD)</h3>
+      <div className="flex flex-wrap gap-4 mb-3 text-xs text-[var(--muted)]">
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block w-3 h-0.5 rounded-full bg-[var(--magenta)]" aria-hidden />
+          Invested
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block w-3 h-0.5 rounded-full bg-[var(--teal)]" aria-hidden />
+          Received
+        </span>
+      </div>
       <ResponsiveContainer width="100%" height={200}>
         <AreaChart data={data} margin={{ top: 5, right: 5, left: 0, bottom: 5 }}>
           <defs>

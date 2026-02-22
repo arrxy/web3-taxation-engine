@@ -46,14 +46,14 @@ const PANELS = [
 
 export default function LandingPage() {
   const router = useRouter();
-  const { setStatus, setHasUploaded, setWalletData } = useAppState();
-  const [walletAddress, setWalletAddress] = useState("");
+  const { setStatus, setHasUploaded, setWalletData, setWalletAddress } = useAppState();
+  const [addressInput, setAddressInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = walletAddress.trim();
+    const trimmed = addressInput.trim();
     if (!trimmed) {
       setError("Please enter a wallet address.");
       return;
@@ -64,6 +64,7 @@ export default function LandingPage() {
     try {
       const response = await ingestWallet(trimmed);
       setWalletData(response);
+      setWalletAddress(trimmed);
       setHasUploaded(true);
       setStatus("ready");
       router.replace("/portfolio");
@@ -224,9 +225,9 @@ export default function LandingPage() {
           <div className="flex-1 min-w-0 rounded-xl overflow-hidden border border-[var(--borderSoft)]/60 shadow-[0_0_24px_rgba(57,243,255,0.08)]">
             <input
               type="text"
-              value={walletAddress}
+              value={addressInput}
               onChange={(e) => {
-                setWalletAddress(e.target.value);
+                setAddressInput(e.target.value);
                 setError(null);
               }}
               placeholder="0x... or your wallet address"

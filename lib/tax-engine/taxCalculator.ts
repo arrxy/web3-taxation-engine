@@ -118,3 +118,53 @@ export function calculateTaxSummaryForYear(
     estimatedTaxUsd,
   };
 }
+
+/**
+ * Quarter bounds (1-based quarter: 1 = Jan–Mar, 2 = Apr–Jun, 3 = Jul–Sep, 4 = Oct–Dec).
+ */
+function getQuarterBounds(year: number, quarter: number): { start: number; end: number } {
+  const startMonth = (quarter - 1) * 3;
+  const endMonth = startMonth + 2;
+  return {
+    start: new Date(year, startMonth, 1).getTime(),
+    end: new Date(year, endMonth, 31, 23, 59, 59, 999).getTime(),
+  };
+}
+
+/**
+ * Calculates tax summary for transactions that occurred in the given calendar quarter.
+ * Use for scenario charts (tax by quarter). Quarter is 1–4.
+ */
+export function calculateTaxSummaryForQuarter(
+  processedTransactions: ProcessedTransaction[],
+  year: number,
+  quarter: number
+): TaxSummaryForYear {
+  const { start, end } = getQuarterBounds(year, quarter);
+  let shortTermGainsUsd = 0;
+  let longTermGainsUsd = 0;
+
+  for (const processed of processedTransactions) {
+    const txTime = new Date(processed.transaction.timestamp).getTime();
+    if (txTime < start || txTime > end) continue;
+
+    for (const matchedLot of processed.matchedLots) {
+      if (matchedLot.isShortTerm) {
+        shortTermGainsUsd += matchedLot.gainUsd;
+      } else {
+        longTermGainsUsd += matchedLot.gainUsd;
+      }
+    }
+  }
+
+  const realizedGainsUsd = shortTermGainsUsd + longTermGainsUsd;
+  const estimatedTaxUsd =
+    shortTermGainsUsd * TAX_RATES.shortTerm + longTermGainsUsd * TAX_RATES.longTerm;
+
+  return {
+    realizedGainsUsd,
+    shortTermGainsUsd,
+    longTermGainsUsd,
+    estimatedTaxUsd,
+  };
+}

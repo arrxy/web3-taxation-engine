@@ -7,7 +7,6 @@ export function simulateSellOverTime(
   tokens: Token[],
   months: number
 ) {
-    console.log("months", months)
   const monthlyFraction = 1 / months;
   let remaining = [...tokens];
 

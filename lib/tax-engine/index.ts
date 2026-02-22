@@ -46,6 +46,7 @@ export {
   calculateTaxSummaryWithHoldings,
   aggregateMatchedLotsByAsset,
   calculateTaxSummaryForYear,
+  calculateTaxSummaryForQuarter,
 } from "./taxCalculator";
 export type { TaxSummaryForYear } from "./taxCalculator";
 

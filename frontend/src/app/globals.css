@@ -369,17 +369,18 @@ body {
   }
 
   .hud-card {
-    border: 1px solid var(--cardBorder) !important;
-    box-shadow: 0 0 20px rgba(52, 204, 219, 0.25), 0 0 40px rgba(52, 204, 219, 0.12);
+    border: 1px solid rgba(57, 243, 255, 0.18);
+    box-shadow: 0 0 16px rgba(57, 243, 255, 0.08), inset 0 0 0 1px rgba(57, 243, 255, 0.04);
   }
 
   .hud-card.hud-panel {
-    border: 1px solid var(--cardBorder) !important;
-    box-shadow: 0 0 20px rgba(52, 204, 219, 0.25), 0 0 40px rgba(52, 204, 219, 0.12);
+    border: 1px solid rgba(57, 243, 255, 0.18);
+    box-shadow: 0 0 16px rgba(57, 243, 255, 0.08), inset 0 0 0 1px rgba(57, 243, 255, 0.04);
   }
 
   .hud-card:hover,
   .hud-card.hud-panel:hover {
-    box-shadow: 0 0 28px rgba(52, 204, 219, 0.35), 0 0 56px rgba(52, 204, 219, 0.18);
+    border-color: rgba(57, 243, 255, 0.28);
+    box-shadow: 0 0 20px rgba(57, 243, 255, 0.12), inset 0 0 0 1px rgba(57, 243, 255, 0.06);
   }
 }
