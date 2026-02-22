@@ -10,6 +10,8 @@ export interface UnifiedTransaction {
   chain?: string;
   assetInSymbol?: string;
   assetOutSymbol?: string;
+  assetInTokenName?: string;
+  assetOutTokenName?: string;
 
   assetInAddress?: string;
   assetOutAddress?: string;

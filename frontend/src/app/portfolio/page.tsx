@@ -1,0 +1,95 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { getPortfolioSnapshot, getTransactions } from "@/api/client";
+import type { PortfolioSnapshot, Transaction } from "@/types";
+import PortfolioValueCard from "@/components/portfolio/PortfolioValueCard";
+import UnrealizedGainsCard from "@/components/portfolio/UnrealizedGainsCard";
+import RealizedGainsYTDCard from "@/components/portfolio/RealizedGainsYTDCard";
+import EstimatedTaxIfSellNowCard from "@/components/portfolio/EstimatedTaxIfSellNowCard";
+import DataCoverageCard from "@/components/portfolio/DataCoverageCard";
+import HoldingsTable from "@/components/portfolio/HoldingsTable";
+import TransactionTimelineTable from "@/components/portfolio/TransactionTimelineTable";
+import GainsOverTimeChart from "@/charts/GainsOverTimeChart";
+import TaxableEventsBreakdownChart from "@/charts/TaxableEventsBreakdownChart";
+import PortfolioCompositionChart from "@/charts/PortfolioCompositionChart";
+import AIInsightsPanel from "@/components/portfolio/AIInsightsPanel";
+import MetricDrilldownModal from "@/components/portfolio/MetricDrilldownModal";
+
+export default function PortfolioPage() {
+  const [snapshot, setSnapshot] = useState<PortfolioSnapshot | null>(null);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [drilldown, setDrilldown] = useState<{ title: string; formula: string; txIds: string[] } | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const [p, t] = await Promise.all([getPortfolioSnapshot(), getTransactions()]);
+        setSnapshot(p);
+        setTransactions(t);
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[40vh]">
+        <div className="text-[var(--muted)]">Loading portfolio…</div>
+      </div>
+    );
+  }
+  if (!snapshot) {
+    return <div className="text-amber-400">Failed to load portfolio. Try uploading data first.</div>;
+  }
+
+  const totalValue = snapshot.totalValueUsd;
+  const unrealizedPct = snapshot.holdings.length ? (snapshot.unrealizedGainsUsd / snapshot.holdings.reduce((s, h) => s + h.costBasisUsd, 0)) * 100 : 0;
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-[var(--text)] font-[var(--font-orbitron)] uppercase tracking-[0.08em]">Portfolio</h1>
+          <p className="text-[var(--muted)] text-sm mt-1">Holdings, transactions, and tax metrics</p>
+        </div>
+        <p className="text-xs text-[var(--muted)] font-[var(--font-orbitron)] uppercase tracking-[0.09em]">Live Intelligence View</p>
+      </div>
+
+      <div className="grid grid-cols-2 xl:grid-cols-5 gap-4">
+        <PortfolioValueCard value={totalValue} asOf={snapshot.asOf} />
+        <UnrealizedGainsCard value={snapshot.unrealizedGainsUsd} percent={unrealizedPct} />
+        <RealizedGainsYTDCard value={snapshot.realizedGainsYtdUsd} />
+        <EstimatedTaxIfSellNowCard value={snapshot.estimatedTaxIfSellNowUsd} onDrilldown={() => setDrilldown({ title: "Est. tax if sell now", formula: "sum(realized_gains * rate_by_bracket) + unrealized_gains_estimate * rate", txIds: [] })} />
+        <DataCoverageCard percent={snapshot.dataCoveragePercent} priced={snapshot.pricedCount} missing={snapshot.missingPriceCount} />
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <div className="xl:col-span-9 grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <GainsOverTimeChart />
+          <TaxableEventsBreakdownChart />
+          <PortfolioCompositionChart />
+        </div>
+        <div className="xl:col-span-3">
+          <AIInsightsPanel />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6">
+        <HoldingsTable holdings={snapshot.holdings} />
+        <TransactionTimelineTable transactions={transactions} />
+      </div>
+
+      {drilldown && (
+        <MetricDrilldownModal
+          title={drilldown.title}
+          formula={drilldown.formula}
+          linkedTxIds={drilldown.txIds}
+          onClose={() => setDrilldown(null)}
+        />
+      )}
+    </div>
+  );
+}
