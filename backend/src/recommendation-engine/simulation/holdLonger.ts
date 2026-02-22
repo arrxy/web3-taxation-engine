@@ -5,8 +5,13 @@ type Token = {
 
 type MarketToken = {
   symbol: string;
+
+  // optional analytics (future)
   trendScore?: number;
   volatility?: number;
+
+  // optional raw market data (CoinGecko)
+  price?: number;
 };
 
 type MarketSnapshot = {

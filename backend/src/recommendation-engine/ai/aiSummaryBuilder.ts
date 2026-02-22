@@ -1,25 +1,26 @@
 export function buildAISummary(
   behavior: any,
   scenarioResult: any,
-  market?: any
+  tokens: any[]
 ) {
   return {
     portfolio_summary: {
-      num_assets: scenarioResult.assets?.length ?? 0,
-      total_value_usd: scenarioResult.totalValueUSD,
-      concentration_ratio: scenarioResult.concentrationRatio
+      num_assets: tokens.length,
+      total_value_usd: tokens.reduce(
+        (sum, t) => sum + t.valueUSD,
+        0
+      ),
+      assets: tokens.map(t => ({
+        symbol: t.symbol,
+        valueUSD: t.valueUSD
+      }))
     },
     behavior_summary: {
-      num_trades: behavior.totalTrades,
-      buy_ratio: behavior.buyRatio,
-      sell_ratio: behavior.sellRatio,
-      swap_ratio: behavior.swapRatio,
-      trading_style: behavior.style
+      total_trades: behavior.totalTrades ?? 0,
+      buys: behavior.buyCount ?? 0,
+      sells: behavior.sellCount ?? 0,
+      swaps: behavior.swapCount ?? 0
     },
-    scenario: {
-      type: scenarioResult.type,
-      projections: scenarioResult.projections ?? null,
-      net_value_usd: scenarioResult.netValueUSD
-    }
+    scenario: scenarioResult
   };
 }

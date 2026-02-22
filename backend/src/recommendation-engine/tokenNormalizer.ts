@@ -1,40 +1,36 @@
+// src/recommendation-engine/tokenNormalizer.ts
+
 type RawToken = {
-  symbol?: string;
-  value?: number;
-  valueUSD?: number;
+  chainId: string;
+  tokenAddress: string;
+  balance: number;
+  priceCurrentUSD: number;
+  valueCurrentUSD: number;
 };
 
-type NormalizedToken = {
-  symbol: string;
-  valueUSD: number;
-};
-
-const BLACKLIST = [
-  "raffle",
-  "ticket",
-  "airdrop",
-  "claim",
-  "access",
-  "www",
-  "http"
-];
-
-export function normalizeTokens(tokens: RawToken[]): NormalizedToken[] {
+export function normalizeTokens(tokens: RawToken[]) {
   if (!Array.isArray(tokens)) return [];
 
   return tokens
-    .filter((token) => {
-      if (!token?.symbol || typeof token.symbol !== "string") {
-        return false;
-      }
+    .filter(t => t.valueCurrentUSD > 0)
+    .map(t => ({
+      symbol: resolveSymbol(t.tokenAddress, t.chainId),
+      valueUSD: t.valueCurrentUSD,
+      chain: t.chainId,
+      address: t.tokenAddress
+    }));
+}
 
-      const symbol = token.symbol.toLowerCase();
+/**
+ * Minimal symbol resolver
+ * (can be replaced by registry / CoinGecko later)
+ */
+function resolveSymbol(address: string, chain: string): string {
+  if (chain === "solana") {
+    if (address === "So11111111111111111111111111111111111111112") return "SOL";
+    if (address === "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v") return "USDC";
+  }
 
-      return !BLACKLIST.some((word) => symbol.includes(word));
-    })
-    .map((token) => ({
-      symbol: token.symbol!,
-      valueUSD: token.valueUSD ?? 0
-    }))
-    .filter((t) => t.valueUSD > 0); // optional: drop zero-value
+  // fallback for unknown / memecoins
+  return address.slice(0, 6).toUpperCase();
 }

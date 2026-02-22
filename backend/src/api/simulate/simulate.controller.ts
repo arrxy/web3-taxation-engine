@@ -6,12 +6,15 @@ import { simulateSellX } from "../../recommendation-engine/simulation/sellXPerce
 import { simulateHoldLonger } from "../../recommendation-engine/simulation/holdLonger";
 import { buildAISummary } from "../../recommendation-engine/ai/aiSummaryBuilder";
 import { fetchAIInsights } from "../../recommendation-engine/nemotron";
+import { fetchMarketSnapshot } from "../../recommendation-engine/trueMarkets";
+import { simulateSellOverTime } from "../../recommendation-engine/simulation/selectedSelling";
+import { filterSelectedTokens } from "../../recommendation-engine/utils/filterSelectedTokens";
 
 @Controller("simulate")
 export class SimulateController {
   @Post()
   async simulate(@Body() body: any): Promise<any> {
-    const { wallet, scenario, percent } = body;
+    const { wallet, scenario, percent, selectedAssets, months } = body;
 
     const tokens = normalizeTokens(wallet.accountDetails.tokens);
     const behavior = analyzeTransactions(wallet.transactions);
@@ -27,11 +30,31 @@ export class SimulateController {
     }
 
     if (scenario === "hold_longer") {
-      result = simulateHoldLonger(tokens, null);
-    }
+        // ✅ THIS is where CoinGecko data comes from
+        const coinGeckoData = await fetchMarketSnapshot(
+          tokens.map(t => t.symbol)
+        );
+    
+        result = simulateHoldLonger(tokens, {
+          tokens: coinGeckoData
+        });
+      }
+    
+    if (scenario === "sell_over_time") {
+  const selectedTokens = filterSelectedTokens(
+    tokens,
+    selectedAssets
+  );
 
-    const aiSummary = buildAISummary(behavior, result);
-    const aiInsights = await fetchAIInsights(aiSummary);
+  result = simulateSellOverTime(
+    selectedTokens,
+    months
+  );
+}
+
+    const aiSummary = buildAISummary(behavior, result, tokens);
+    const aiInsights = await 
+    fetchAIInsights(aiSummary);
 
     return {
       scenarioResult: result,
