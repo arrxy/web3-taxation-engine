@@ -25,6 +25,7 @@ export { TAX_RATES, LONG_TERM_THRESHOLD_DAYS } from "./types";
 
 // Core classes
 import { TransactionProcessor } from "./transactionProcessor";
+import type { ProcessedTransaction } from "./transactionProcessor";
 export { Portfolio } from "./portfolio";
 export { TransactionProcessor } from "./transactionProcessor";
 export type { ProcessedTransaction } from "./transactionProcessor";
@@ -39,18 +40,18 @@ export {
 
 export { matchSellFIFO } from "./fifo";
 
-import {
-  calculateTaxSummaryWithHoldings,
-} from "./taxCalculator";
+import { calculateTaxSummaryWithHoldings } from "./taxCalculator";
 export {
   calculateTaxSummary,
   calculateTaxSummaryWithHoldings,
   aggregateMatchedLotsByAsset,
+  calculateTaxSummaryForYear,
 } from "./taxCalculator";
+export type { TaxSummaryForYear } from "./taxCalculator";
 
 /**
  * Main entry point: Process transactions and calculate tax summary
- * 
+ *
  * @param transactions - Array of normalized transactions (must be pre-sorted or will be sorted internally)
  * @returns Tax summary with realized gains, tax estimates, and remaining holdings
  */
@@ -63,4 +64,15 @@ export function processTransactionsAndCalculateTax(
   const remainingHoldings = portfolio.getRemainingHoldings();
 
   return calculateTaxSummaryWithHoldings(processed, remainingHoldings);
+}
+
+/**
+ * Process all transactions and return the list of processed transactions (with matched lots).
+ * Use with calculateTaxSummaryForYear() to get estimated tax for the current fiscal year.
+ */
+export function processTransactionsAndGetProcessed(
+  transactions: UnifiedTransaction[]
+): ProcessedTransaction[] {
+  const processor = new TransactionProcessor();
+  return processor.processTransactions(transactions);
 }

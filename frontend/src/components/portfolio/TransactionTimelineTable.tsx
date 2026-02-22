@@ -110,11 +110,14 @@ export default function TransactionTimelineTable({ transactions }: Props) {
                       ) : (
                         <>ID: {tx.id}</>
                       )}
-                      {tx.priceBoughtPerUnit != null && (
+                      {tx.priceBoughtPerUnit != null && tx.priceBoughtPerUnit > 0 && (
                         <> · Price (bought): {formatUsd(tx.priceBoughtPerUnit)} per unit {tx.assetOut}</>
                       )}
-                      {tx.priceBoughtPerUnit == null && tx.priceUsd != null && (
+                      {tx.priceBoughtPerUnit == null && tx.priceUsd != null && tx.priceUsd > 0 && (
                         <> · Price: {formatUsd(tx.priceUsd)}</>
+                      )}
+                      {(tx.priceBoughtPerUnit == null || tx.priceBoughtPerUnit <= 0) && (tx.priceUsd == null || tx.priceUsd <= 0) && (
+                        <> · Price unavailable</>
                       )}
                     </td>
                   </tr>

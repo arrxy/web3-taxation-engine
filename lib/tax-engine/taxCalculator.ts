@@ -69,3 +69,52 @@ export function aggregateMatchedLotsByAsset(
 
   return aggregated;
 }
+
+/**
+ * Tax summary for a single year (e.g. current fiscal/calendar year)
+ */
+export interface TaxSummaryForYear {
+  realizedGainsUsd: number;
+  shortTermGainsUsd: number;
+  longTermGainsUsd: number;
+  estimatedTaxUsd: number;
+}
+
+/**
+ * Calculates tax summary for transactions that occurred in the given calendar year.
+ * Use this for "Est. tax (YTD)" by passing the current year.
+ */
+export function calculateTaxSummaryForYear(
+  processedTransactions: ProcessedTransaction[],
+  year: number
+): TaxSummaryForYear {
+  const yearStart = new Date(year, 0, 1).getTime();
+  const yearEnd = new Date(year, 11, 31, 23, 59, 59, 999).getTime();
+
+  let shortTermGainsUsd = 0;
+  let longTermGainsUsd = 0;
+
+  for (const processed of processedTransactions) {
+    const txTime = new Date(processed.transaction.timestamp).getTime();
+    if (txTime < yearStart || txTime > yearEnd) continue;
+
+    for (const matchedLot of processed.matchedLots) {
+      if (matchedLot.isShortTerm) {
+        shortTermGainsUsd += matchedLot.gainUsd;
+      } else {
+        longTermGainsUsd += matchedLot.gainUsd;
+      }
+    }
+  }
+
+  const realizedGainsUsd = shortTermGainsUsd + longTermGainsUsd;
+  const estimatedTaxUsd =
+    shortTermGainsUsd * TAX_RATES.shortTerm + longTermGainsUsd * TAX_RATES.longTerm;
+
+  return {
+    realizedGainsUsd,
+    shortTermGainsUsd,
+    longTermGainsUsd,
+    estimatedTaxUsd,
+  };
+}

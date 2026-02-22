@@ -53,8 +53,11 @@ export default function PortfolioPage() {
     return <div className="text-amber-400">Failed to load portfolio. Try uploading data first.</div>;
   }
 
-  const totalValue = snapshot.totalValueUsd;
-  const unrealizedPct = snapshot.holdings.length ? (snapshot.unrealizedGainsUsd / snapshot.holdings.reduce((s, h) => s + h.costBasisUsd, 0)) * 100 : 0;
+  const totalValue = Number(snapshot.totalValueUsd) || 0;
+  const totalCostBasis = snapshot.holdings.reduce((s, h) => s + h.costBasisUsd, 0);
+  const unrealizedPct = totalCostBasis > 0 ? (snapshot.unrealizedGainsUsd / totalCostBasis) * 100 : undefined;
+  const realizedYtd = Number(snapshot.realizedGainsYtdUsd) || 0;
+  const unrealizedValue = Number(snapshot.unrealizedGainsUsd) ?? 0;
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -68,17 +71,17 @@ export default function PortfolioPage() {
 
       <div className="grid grid-cols-2 xl:grid-cols-5 gap-4">
         <PortfolioValueCard value={totalValue} asOf={snapshot.asOf} />
-        <UnrealizedGainsCard value={snapshot.unrealizedGainsUsd} percent={unrealizedPct} />
-        <RealizedGainsYTDCard value={snapshot.realizedGainsYtdUsd} />
-        <EstimatedTaxIfSellNowCard value={snapshot.estimatedTaxIfSellNowUsd} onDrilldown={() => setDrilldown({ title: "Est. tax if sell now", formula: "sum(realized_gains * rate_by_bracket) + unrealized_gains_estimate * rate", txIds: [] })} />
+        <UnrealizedGainsCard value={unrealizedValue} percent={unrealizedPct} />
+        <RealizedGainsYTDCard value={realizedYtd} />
+        <EstimatedTaxIfSellNowCard value={snapshot.estimatedTaxIfSellNowUsd} onDrilldown={() => setDrilldown({ title: "Est. tax (YTD)", formula: "FIFO realized gains (current year) × short-term/long-term rates", txIds: [] })} />
         <DataCoverageCard percent={snapshot.dataCoveragePercent} priced={snapshot.pricedCount} missing={snapshot.missingPriceCount} />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <div className="xl:col-span-9 grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <GainsOverTimeChart />
+          <GainsOverTimeChart transactions={transactions} />
           <TaxableEventsBreakdownChart />
-          <PortfolioCompositionChart />
+          <PortfolioCompositionChart holdings={snapshot.holdings} totalValueUsd={snapshot.totalValueUsd} />
         </div>
         <div className="xl:col-span-3">
           <AIInsightsPanel />

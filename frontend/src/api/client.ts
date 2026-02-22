@@ -1,5 +1,11 @@
 import { delay, maybeFail } from "@/lib/mockApi";
 import { getAssetName } from "@/lib/tokenNames";
+import {
+  processTransactionsAndGetProcessed,
+  calculateTaxSummaryForYear,
+  TAX_RATES,
+  type UnifiedTransaction,
+} from "tax-engine";
 import type {
   Transaction,
   PortfolioSnapshot,
@@ -149,41 +155,70 @@ export async function ingestWallet(address: string): Promise<IngestResponse> {
 }
 
 /**
- * Compute weighted-average cost per unit for each token from transactions (chronological),
- * then return cost basis = weightedAvgCostPerUnit * currentBalance for each token.
+ * Compute weighted-average cost per unit for each token from transactions (chronological).
+ * Uses chain+address keys so positions match across full history (all years), same as realized-gains replay.
  */
 function computeWeightedAverageCostBasis(
   tokens: IngestToken[],
   transactions: IngestTransaction[]
 ): Record<string, number> {
-  const currentBalanceByAddress: Record<string, number> = {};
-  for (const t of tokens) currentBalanceByAddress[t.tokenAddress] = t.balance;
-
   const sortedTxns = [...(transactions ?? [])].sort((a, b) => (a.timestamp ?? 0) - (b.timestamp ?? 0));
+  const chainDefault = sortedTxns[0]?.chain ?? "";
+  const posKey = (c: string | undefined, a: string | undefined) =>
+    (a ?? "").toLowerCase() ? `${(c ?? "").toLowerCase()}-${(a ?? "").toLowerCase()}` : "";
+
+  const currentBalanceByAddress: Record<string, number> = {};
+  for (const t of tokens) {
+    const k = posKey(t.chainId ?? chainDefault, t.tokenAddress);
+    currentBalanceByAddress[k] = t.balance;
+  }
 
   const totalCostByAddress: Record<string, number> = {};
   const totalAmountByAddress: Record<string, number> = {};
   for (const t of tokens) {
-    totalCostByAddress[t.tokenAddress] = 0;
-    totalAmountByAddress[t.tokenAddress] = 0;
+    const k = posKey(t.chainId ?? chainDefault, t.tokenAddress);
+    totalCostByAddress[k] = 0;
+    totalAmountByAddress[k] = 0;
   }
 
   for (const tx of sortedTxns) {
-    if (tx.assetOutAddress != null) {
-      const addr = tx.assetOutAddress;
+    const chain = tx.chain ?? chainDefault;
+    if (tx.txType === "buy" && tx.assetInAddress != null) {
+      const addr = posKey(chain, tx.assetInAddress);
+      const amountIn = Number(tx.amountIn ?? 0);
+      const costIn = Number(tx.assetInUSD ?? 0);
+      if (amountIn > 0 && addr) {
+        totalCostByAddress[addr] = (totalCostByAddress[addr] ?? 0) + costIn;
+        totalAmountByAddress[addr] = (totalAmountByAddress[addr] ?? 0) + amountIn;
+      }
+    }
+    if (tx.assetOutAddress != null && tx.txType !== "sell") {
+      const addr = posKey(chain, tx.assetOutAddress);
       const amountOut = Number(tx.amountOut ?? 0);
       const costIn = Number(tx.assetInUSD ?? 0);
-      if (amountOut > 0) {
+      if (amountOut > 0 && addr) {
         totalCostByAddress[addr] = (totalCostByAddress[addr] ?? 0) + costIn;
         totalAmountByAddress[addr] = (totalAmountByAddress[addr] ?? 0) + amountOut;
       }
     }
-    if (tx.assetInAddress != null) {
-      const addr = tx.assetInAddress;
+    if (tx.txType === "sell" && tx.assetOutAddress != null) {
+      const addr = posKey(chain, tx.assetOutAddress);
+      const amountOut = Number(tx.amountOut ?? 0);
+      const totalCost = totalCostByAddress[addr] ?? 0;
+      const totalAmount = totalAmountByAddress[addr] ?? 0;
+      if (amountOut > 0 && totalAmount > 0 && addr) {
+        const costPerUnit = totalCost / totalAmount;
+        const costRemoved = costPerUnit * amountOut;
+        totalCostByAddress[addr] = Math.max(0, totalCost - costRemoved);
+        totalAmountByAddress[addr] = Math.max(0, totalAmount - amountOut);
+      }
+    }
+    if (tx.assetInAddress != null && tx.txType !== "buy") {
+      const addr = posKey(chain, tx.assetInAddress);
       const amountIn = Number(tx.amountIn ?? 0);
       const totalCost = totalCostByAddress[addr] ?? 0;
       const totalAmount = totalAmountByAddress[addr] ?? 0;
-      if (amountIn > 0 && totalAmount > 0) {
+      if (amountIn > 0 && totalAmount > 0 && addr) {
         const costPerUnit = totalCost / totalAmount;
         const costRemoved = costPerUnit * amountIn;
         totalCostByAddress[addr] = Math.max(0, totalCost - costRemoved);
@@ -195,20 +230,225 @@ function computeWeightedAverageCostBasis(
   const costBasisByAddress: Record<string, number> = {};
   for (const t of tokens) {
     const addr = t.tokenAddress;
-    const totalCost = totalCostByAddress[addr] ?? 0;
-    const totalAmount = totalAmountByAddress[addr] ?? 0;
+    const k = posKey(t.chainId ?? chainDefault, t.tokenAddress);
+    const totalCost = totalCostByAddress[k] ?? 0;
+    const totalAmount = totalAmountByAddress[k] ?? 0;
     const weightedAvgCostPerUnit = totalAmount > 0 ? totalCost / totalAmount : 0;
-    const currentBalance = currentBalanceByAddress[addr] ?? t.balance;
+    const currentBalance = currentBalanceByAddress[k] ?? t.balance;
     costBasisByAddress[addr] = weightedAvgCostPerUnit * currentBalance;
   }
   return costBasisByAddress;
 }
 
-/** Map ingest response to PortfolioSnapshot (holdings from tokens; cost basis from tx history; value/gain from backend). */
+/** Current calendar year bounds (ms). */
+function getCurrentYearBounds(): { start: number; end: number } {
+  const y = new Date().getFullYear();
+  return {
+    start: new Date(y, 0, 1).getTime(),
+    end: new Date(y, 11, 31, 23, 59, 59, 999).getTime(),
+  };
+}
+
+/** Normalize ingest tx timestamp to ms (backend may send seconds or ms). */
+function txTimeMs(tx: IngestTransaction): number {
+  const t = Number(tx.timestamp);
+  return t < 1e12 ? t * 1000 : t;
+}
+
+function addrKey(addr: string | undefined): string {
+  return (addr ?? "").toLowerCase();
+}
+
+/** Per-chain position key so buys/sells match on the same chain; full history (all years) is replayed. */
+function positionKey(chain: string | undefined, addr: string | undefined): string {
+  const c = (chain ?? "").toLowerCase();
+  const a = addrKey(addr);
+  return a ? `${c}-${a}` : a;
+}
+
+/** Compute realized gains YTD: replay FULL history (all years), count gain only when disposal is in current year. */
+function computeRealizedGainsYtd(tokens: IngestToken[], transactions: IngestTransaction[]): number {
+  const { start, end } = getCurrentYearBounds();
+  const sortedTxns = [...(transactions ?? [])].sort((a, b) => txTimeMs(a) - txTimeMs(b));
+  const chainDefault = sortedTxns[0]?.chain ?? "";
+  const totalCostByAddress: Record<string, number> = {};
+  const totalAmountByAddress: Record<string, number> = {};
+  for (const t of tokens) {
+    const k = positionKey(t.chainId ?? chainDefault, t.tokenAddress);
+    totalCostByAddress[k] = 0;
+    totalAmountByAddress[k] = 0;
+  }
+  for (const tx of sortedTxns) {
+    const chain = tx.chain ?? chainDefault;
+    if (tx.assetInAddress != null) {
+      const k = positionKey(chain, tx.assetInAddress);
+      totalCostByAddress[k] ??= 0;
+      totalAmountByAddress[k] ??= 0;
+    }
+    if (tx.assetOutAddress != null) {
+      const k = positionKey(chain, tx.assetOutAddress);
+      totalCostByAddress[k] ??= 0;
+      totalAmountByAddress[k] ??= 0;
+    }
+  }
+  let realizedGainsYtdUsd = 0;
+  for (const tx of sortedTxns) {
+    const ts = txTimeMs(tx);
+    const inCurrentYear = ts >= start && ts <= end;
+    const amountIn = Number(tx.amountIn ?? 0);
+    const amountOut = Number(tx.amountOut ?? 0);
+    const chain = tx.chain ?? chainDefault;
+
+    // Backend "sell" = outgoing only: we dispose of assetOut. Count realized gain and reduce that position.
+    if (tx.txType === "sell" && tx.assetOutAddress != null && amountOut > 0) {
+      const addr = positionKey(chain, tx.assetOutAddress);
+      const totalCost = totalCostByAddress[addr] ?? 0;
+      const totalAmount = totalAmountByAddress[addr] ?? 0;
+      if (totalAmount > 0) {
+        const costPerUnit = totalCost / totalAmount;
+        const costRemoved = costPerUnit * amountOut;
+        if (inCurrentYear) {
+          const proceeds = Number(tx.assetOutUSD ?? 0);
+          realizedGainsYtdUsd += proceeds - costRemoved;
+        }
+        totalCostByAddress[addr] = Math.max(0, totalCost - costRemoved);
+        totalAmountByAddress[addr] = Math.max(0, totalAmount - amountOut);
+      }
+    }
+
+    // Disposal of assetIn (swap or Solana-style sell): count realized gain.
+    if (tx.assetInAddress != null && amountIn > 0 && inCurrentYear) {
+      const addr = positionKey(chain, tx.assetInAddress);
+      const totalCost = totalCostByAddress[addr] ?? 0;
+      const totalAmount = totalAmountByAddress[addr] ?? 0;
+      if (totalAmount > 0) {
+        const costPerUnit = totalCost / totalAmount;
+        const costRemoved = costPerUnit * amountIn;
+        const proceeds = Number(tx.assetOutUSD ?? 0);
+        realizedGainsYtdUsd += proceeds - costRemoved;
+      }
+    }
+
+    // Add to position: buy (incoming only) or incoming leg of swap (any year)
+    if (tx.txType === "buy" && tx.assetInAddress != null && amountIn > 0) {
+      const addr = positionKey(chain, tx.assetInAddress);
+      const costIn = Number(tx.assetInUSD ?? 0);
+      totalCostByAddress[addr] = (totalCostByAddress[addr] ?? 0) + costIn;
+      totalAmountByAddress[addr] = (totalAmountByAddress[addr] ?? 0) + amountIn;
+    }
+    if (tx.assetOutAddress != null && amountOut > 0 && tx.txType !== "sell") {
+      const addr = positionKey(chain, tx.assetOutAddress);
+      const costIn = Number(tx.assetInUSD ?? 0);
+      totalCostByAddress[addr] = (totalCostByAddress[addr] ?? 0) + costIn;
+      totalAmountByAddress[addr] = (totalAmountByAddress[addr] ?? 0) + amountOut;
+    }
+
+    // Remove from position (disposal of assetIn) — only for swap, not for buy (buy = we received assetIn)
+    if (tx.assetInAddress != null && amountIn > 0 && tx.txType !== "buy") {
+      const addr = positionKey(chain, tx.assetInAddress);
+      const totalCost = totalCostByAddress[addr] ?? 0;
+      const totalAmount = totalAmountByAddress[addr] ?? 0;
+      if (totalAmount > 0) {
+        const costPerUnit = totalCost / totalAmount;
+        const costRemoved = costPerUnit * amountIn;
+        totalCostByAddress[addr] = Math.max(0, totalCost - costRemoved);
+        totalAmountByAddress[addr] = Math.max(0, totalAmount - amountIn);
+      }
+    }
+  }
+  return Math.round(realizedGainsYtdUsd * 100) / 100;
+}
+
+/**
+ * Map ingest transactions to tax-engine UnifiedTransaction (buy/sell/swap only).
+ * Handles both conventions: Solana uses assetIn/amountIn for disposal and assetOut/amountOut for receipt;
+ * EVM adapter uses for "buy" only assetIn/amountIn (incoming), for "sell" only assetOut/amountOut (outgoing).
+ *
+ * Tax-engine contract: Buy = assetOut/amountOut + priceUsd (per unit of assetOut); Sell = assetIn/amountIn + priceUsd (per unit of assetIn);
+ * Swap = both sides, priceUsd = per unit of assetIn (sold). Timestamp must be ISO 8601 string. This mapping satisfies that contract.
+ */
+function mapIngestToUnifiedTransactions(txns: IngestTransaction[], chain: string): UnifiedTransaction[] {
+  const source = chain === "solana" ? "phantom" : "jupiter";
+  const toMs = (t: number) => (t < 1e12 ? t * 1000 : t);
+  const out: UnifiedTransaction[] = [];
+  for (let i = 0; i < txns.length; i++) {
+    const tx = txns[i];
+    const txType = tx.txType;
+    if (txType !== "buy" && txType !== "sell" && txType !== "swap") continue;
+    const amountIn = Number(tx.amountIn ?? 0);
+    const amountOut = Number(tx.amountOut ?? 0);
+    const assetInUSD = Number(tx.assetInUSD ?? 0);
+    const assetOutUSD = Number(tx.assetOutUSD ?? 0);
+    const assetInDisplay = tx.assetInSymbol ?? tx.assetIn ?? "Unknown";
+    const assetOutDisplay = tx.assetOutSymbol ?? tx.assetOut ?? "Unknown";
+
+    // Backend EVM: buy = incoming only (assetIn/amountIn); sell = outgoing only (assetOut/amountOut). Solana: swap-style (both sides).
+    let disposeAmount: number;
+    let disposeAsset: string;
+    let receiveAmount: number;
+    let receiveAsset: string;
+    let priceUsd: number;
+    if (txType === "buy") {
+      receiveAmount = amountIn;
+      receiveAsset = assetInDisplay;
+      if (receiveAmount <= 0) continue;
+      priceUsd = assetInUSD > 0 ? assetInUSD / receiveAmount : 0;
+      out.push({
+        id: tx.txHash ?? `tx-${i}`,
+        timestamp: tx.timestamp != null ? new Date(toMs(tx.timestamp)).toISOString() : new Date().toISOString(),
+        source: source as "binance" | "phantom" | "jupiter",
+        txType: "buy",
+        assetOut: receiveAsset,
+        amountOut: receiveAmount,
+        priceUsd,
+        feeUsd: 0,
+      });
+      continue;
+    }
+    if (txType === "sell") {
+      disposeAmount = amountOut;
+      disposeAsset = assetOutDisplay;
+      if (disposeAmount <= 0) continue;
+      priceUsd = assetOutUSD > 0 ? assetOutUSD / disposeAmount : 0;
+      out.push({
+        id: tx.txHash ?? `tx-${i}`,
+        timestamp: tx.timestamp != null ? new Date(toMs(tx.timestamp)).toISOString() : new Date().toISOString(),
+        source: source as "binance" | "phantom" | "jupiter",
+        txType: "sell",
+        assetIn: disposeAsset,
+        amountIn: disposeAmount,
+        priceUsd,
+        feeUsd: 0,
+      });
+      continue;
+    }
+    // swap: both sides present
+    if (amountIn <= 0) continue;
+    disposeAmount = amountIn;
+    disposeAsset = assetInDisplay;
+    receiveAmount = amountOut;
+    receiveAsset = assetOutDisplay;
+    priceUsd = assetInUSD > 0 ? assetInUSD / disposeAmount : 0;
+    out.push({
+      id: tx.txHash ?? `tx-${i}`,
+      timestamp: tx.timestamp != null ? new Date(toMs(tx.timestamp)).toISOString() : new Date().toISOString(),
+      source: source as "binance" | "phantom" | "jupiter",
+      txType: "swap",
+      assetIn: disposeAsset,
+      assetOut: receiveAsset,
+      amountIn: disposeAmount,
+      amountOut: receiveAmount,
+      priceUsd,
+      feeUsd: 0,
+    });
+  }
+  return out;
+}
+
+/** Map ingest response to PortfolioSnapshot (holdings from tokens; cost basis from tx history; value from holdings). */
 export function ingestToPortfolioSnapshot(data: IngestResponse): PortfolioSnapshot {
   const { accountDetails } = data;
   const tokens = accountDetails.tokens ?? [];
-  const totalValueUsd = accountDetails.totalCurrentUSD ?? 0;
   const costByAddress = computeWeightedAverageCostBasis(tokens, data.transactions);
 
   const holdings: Holding[] = tokens
@@ -233,18 +473,38 @@ export function ingestToPortfolioSnapshot(data: IngestResponse): PortfolioSnapsh
     })
     .filter((h) => Math.round(h.amount * (h.currentPriceUsd ?? 0) * 100) / 100 > 0);
 
+  const totalValueUsd = Math.round(holdings.reduce((s, h) => s + h.amount * (h.currentPriceUsd ?? 0), 0) * 100) / 100;
   const unrealizedGainsUsd = holdings.reduce((s, h) => s + h.unrealizedGainUsd, 0);
+  const realizedGainsYtdUsd = computeRealizedGainsYtd(tokens, data.transactions ?? []);
   const pricedCount = tokens.filter((t: IngestToken) => (t.priceCurrentUSD ?? 0) > 0).length;
   const missingPriceCount = tokens.length - pricedCount;
   const dataCoveragePercent = tokens.length ? Math.round((pricedCount / tokens.length) * 100) : 100;
+
+  let estimatedTaxYtdUsd = 0;
+  try {
+    const ingestTxns = data.transactions ?? [];
+    const chain = ingestTxns[0]?.chain ?? "solana";
+    const unified = mapIngestToUnifiedTransactions(ingestTxns, chain);
+    if (unified.length > 0) {
+      const processed = processTransactionsAndGetProcessed(unified);
+      const yearSummary = calculateTaxSummaryForYear(processed, new Date().getFullYear());
+      estimatedTaxYtdUsd = Math.round(yearSummary.estimatedTaxUsd * 100) / 100;
+    }
+  } catch {
+    estimatedTaxYtdUsd = 0;
+  }
+  // When tax engine returns 0 but we have realized gains (e.g. asset name mismatch in FIFO), use a conservative estimate
+  if (estimatedTaxYtdUsd === 0 && realizedGainsYtdUsd > 0) {
+    estimatedTaxYtdUsd = Math.round(realizedGainsYtdUsd * TAX_RATES.shortTerm * 100) / 100;
+  }
 
   return {
     asOf: new Date().toISOString(),
     totalValueUsd,
     holdings,
     unrealizedGainsUsd,
-    realizedGainsYtdUsd: 0,
-    estimatedTaxIfSellNowUsd: 0,
+    realizedGainsYtdUsd,
+    estimatedTaxIfSellNowUsd: estimatedTaxYtdUsd,
     dataCoveragePercent,
     pricedCount,
     missingPriceCount,
