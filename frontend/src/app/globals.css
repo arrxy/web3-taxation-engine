@@ -169,6 +169,30 @@ body {
   box-shadow: 0 0 32px var(--glowCyan), inset 0 0 0 1px rgba(57, 243, 255, 0.12);
 }
 
+/* Light glassmorphic input */
+.input-glass {
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--text);
+  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.input-glass::placeholder {
+  color: var(--muted);
+  opacity: 0.9;
+}
+.input-glass:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+.input-glass:focus {
+  outline: none;
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(57, 243, 255, 0.5);
+  box-shadow: 0 0 0 2px rgba(57, 243, 255, 0.15), 0 0 24px rgba(57, 243, 255, 0.1);
+}
+
 .hud-grid-frame {
   position: absolute;
   inset: 0;

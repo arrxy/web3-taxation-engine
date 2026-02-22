@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getPortfolioSnapshot, getTransactions } from "@/api/client";
+import { useAppState } from "@/state/AppState";
+import { getPortfolioSnapshot, getTransactions, ingestToPortfolioSnapshot, ingestToTransactions } from "@/api/client";
 import type { PortfolioSnapshot, Transaction } from "@/types";
 import PortfolioValueCard from "@/components/portfolio/PortfolioValueCard";
 import UnrealizedGainsCard from "@/components/portfolio/UnrealizedGainsCard";
@@ -17,12 +18,19 @@ import AIInsightsPanel from "@/components/portfolio/AIInsightsPanel";
 import MetricDrilldownModal from "@/components/portfolio/MetricDrilldownModal";
 
 export default function PortfolioPage() {
+  const { walletData } = useAppState();
   const [snapshot, setSnapshot] = useState<PortfolioSnapshot | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [drilldown, setDrilldown] = useState<{ title: string; formula: string; txIds: string[] } | null>(null);
 
   useEffect(() => {
+    if (walletData) {
+      setSnapshot(ingestToPortfolioSnapshot(walletData));
+      setTransactions(ingestToTransactions(walletData));
+      setLoading(false);
+      return;
+    }
     (async () => {
       try {
         const [p, t] = await Promise.all([getPortfolioSnapshot(), getTransactions()]);
@@ -32,7 +40,7 @@ export default function PortfolioPage() {
         setLoading(false);
       }
     })();
-  }, []);
+  }, [walletData]);
 
   if (loading) {
     return (

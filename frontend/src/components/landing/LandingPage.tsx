@@ -3,10 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAppState } from "@/state/AppState";
-import CSVUploaderCard from "@/components/upload/CSVUploaderCard";
-import IssuesList from "@/components/upload/IssuesList";
-import { ingestUpload } from "@/api/client";
-import type { ValidationIssue } from "@/types";
+import { ingestWallet } from "@/api/client";
 
 const PANELS = [
   {
@@ -49,26 +46,33 @@ const PANELS = [
 
 export default function LandingPage() {
   const router = useRouter();
-  const { setStatus, setHasUploaded } = useAppState();
-  const [issues, setIssues] = useState<ValidationIssue[]>([]);
+  const { setStatus, setHasUploaded, setWalletData } = useAppState();
+  const [walletAddress, setWalletAddress] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleFilesAccepted = async (files: File[]) => {
-    if (files.length === 0) return;
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = walletAddress.trim();
+    if (!trimmed) {
+      setError("Please enter a wallet address.");
+      return;
+    }
+    setError(null);
     setLoading(true);
     setStatus("processing");
-    setIssues([]);
     try {
-      await ingestUpload(files);
+      const response = await ingestWallet(trimmed);
+      setWalletData(response);
       setHasUploaded(true);
       setStatus("ready");
       router.replace("/portfolio");
-      return;
-    } catch {
-      setIssues([{ type: "error", code: "UPLOAD_FAILED", message: "Upload failed. Retry." }]);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Something went wrong. Please try again.";
+      setError(message);
+      setStatus("ready");
     } finally {
       setLoading(false);
-      setStatus("ready");
     }
   };
 
@@ -209,17 +213,41 @@ export default function LandingPage() {
           className="text-[var(--muted)] text-sm opacity-0"
           style={{ animation: "fade-in 0.6s ease-out 0.55s forwards" }}
         >
-          Export your history from Binance, Phantom, or Jupiter as CSV and drop your file below.
+          Enter your wallet address to get started.
         </p>
 
-        <div className="w-full max-w-2xl mx-auto pt-6 opacity-0" style={{ animation: "fade-in-up 0.6s ease-out 0.62s forwards" }}>
-          <CSVUploaderCard onFilesAccepted={handleFilesAccepted} disabled={loading} />
-          {issues.length > 0 && (
-            <div className="mt-4 animate-fade-in">
-              <IssuesList issues={issues} />
-            </div>
-          )}
-        </div>
+        <form
+          onSubmit={handleSubmit}
+          className="w-full max-w-2xl mx-auto pt-6 opacity-0 flex flex-col sm:flex-row gap-3"
+          style={{ animation: "fade-in-up 0.6s ease-out 0.62s forwards" }}
+        >
+          <div className="flex-1 min-w-0 rounded-xl overflow-hidden border border-[var(--borderSoft)]/60 shadow-[0_0_24px_rgba(57,243,255,0.08)]">
+            <input
+              type="text"
+              value={walletAddress}
+              onChange={(e) => {
+                setWalletAddress(e.target.value);
+                setError(null);
+              }}
+              placeholder="0x... or your wallet address"
+              disabled={loading}
+              className="input-glass w-full px-5 py-3.5 text-base placeholder:text-[var(--muted)] rounded-xl"
+              aria-label="Wallet address"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={loading}
+            className="shrink-0 px-6 py-3.5 rounded-xl font-[var(--font-orbitron)] text-sm font-medium uppercase tracking-wider border border-[var(--borderCyan)] bg-[var(--cyan)]/15 text-[var(--cyan)] hover:bg-[var(--cyan)]/25 hover:border-[var(--cyan)]/80 transition-colors disabled:opacity-50 disabled:pointer-events-none shadow-[0_0_16px_var(--glowCyan)]"
+          >
+            {loading ? "Connecting…" : "Continue"}
+          </button>
+        </form>
+        {error && (
+          <p className="text-amber-400/90 text-sm mt-2 animate-fade-in" role="alert">
+            {error}
+          </p>
+        )}
       </div>
     </div>
   );

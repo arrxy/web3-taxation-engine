@@ -1,4 +1,5 @@
 import { delay, maybeFail } from "@/lib/mockApi";
+import { getAssetName } from "@/lib/tokenNames";
 import type {
   Transaction,
   PortfolioSnapshot,
@@ -10,6 +11,9 @@ import type {
   AiInsight,
   Holding,
   ValidationIssue,
+  IngestResponse,
+  IngestToken,
+  IngestTransaction,
 } from "@/types";
 
 export interface UploadResponse {
@@ -120,6 +124,88 @@ function mockComplianceReport(): ComplianceReport {
 // --- API functions ---
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
+
+/** Ingest wallet by address. Backend returns accountDetails (tokens, totalCurrentUSD) and transactions. */
+export async function ingestWallet(address: string): Promise<IngestResponse> {
+  const res = await fetch(`${API_BASE}/ingest`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ address: address.trim() }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(text || `Ingest failed: ${res.status}`);
+  }
+  return res.json();
+}
+
+/** Map ingest response to PortfolioSnapshot (holdings from tokens, total from totalCurrentUSD). */
+export function ingestToPortfolioSnapshot(data: IngestResponse): PortfolioSnapshot {
+  const { accountDetails } = data;
+  const tokens = accountDetails.tokens ?? [];
+  const totalValueUsd = accountDetails.totalCurrentUSD ?? 0;
+
+  const holdings: Holding[] = tokens.map((t: IngestToken) => {
+    const valueUsd = t.valueCurrentUSD ?? t.balance * (t.priceCurrentUSD ?? 0);
+    const price = t.priceCurrentUSD ?? 0;
+    const chainId = t.chainId ?? "solana";
+    return {
+      asset: getAssetName(chainId, t.tokenAddress),
+      amount: t.balance,
+      costBasisUsd: valueUsd,
+      costBasisPerUnit: price || 1,
+      currentPriceUsd: price,
+      unrealizedGainUsd: 0,
+      unrealizedGainPercent: 0,
+      lotIds: [],
+    };
+  });
+
+  const unrealizedGainsUsd = holdings.reduce((s, h) => s + h.unrealizedGainUsd, 0);
+  const pricedCount = tokens.filter((t: IngestToken) => (t.priceCurrentUSD ?? 0) > 0).length;
+  const missingPriceCount = tokens.length - pricedCount;
+  const dataCoveragePercent = tokens.length ? Math.round((pricedCount / tokens.length) * 100) : 100;
+
+  return {
+    asOf: new Date().toISOString(),
+    totalValueUsd,
+    holdings,
+    unrealizedGainsUsd,
+    realizedGainsYtdUsd: 0,
+    estimatedTaxIfSellNowUsd: 0,
+    dataCoveragePercent,
+    pricedCount,
+    missingPriceCount,
+  };
+}
+
+/** Map ingest transactions to frontend Transaction[]. */
+export function ingestToTransactions(data: IngestResponse): Transaction[] {
+  const source = data.transactions?.[0]?.chain === "solana" ? "phantom" : "manual";
+  const chain = data.transactions?.[0]?.chain ?? "solana";
+  return (data.transactions ?? []).map((tx: IngestTransaction, i: number) => {
+    const ts = tx.timestamp != null ? new Date(tx.timestamp).toISOString() : new Date().toISOString();
+    const priceUsd =
+      tx.amountIn != null && (tx.amountIn as number) > 0 && tx.assetInUSD != null
+        ? (tx.assetInUSD as number) / (tx.amountIn as number)
+        : tx.amountOut != null && (tx.amountOut as number) > 0 && tx.assetOutUSD != null
+          ? (tx.assetOutUSD as number) / (tx.amountOut as number)
+          : undefined;
+    const txChain = tx.chain ?? chain;
+    return {
+      id: tx.txHash?.slice(0, 16) ?? `tx-${i}`,
+      timestamp: ts,
+      assetIn: tx.assetIn ?? getAssetName(txChain, tx.assetInAddress ?? ""),
+      assetOut: tx.assetOut ?? getAssetName(txChain, tx.assetOutAddress ?? ""),
+      amountIn: tx.amountIn ?? 0,
+      amountOut: tx.amountOut ?? 0,
+      priceUsd,
+      source,
+      txType: tx.txType ?? "swap",
+      txHash: tx.txHash,
+    };
+  });
+}
 
 /**
  * Upload CSV file(s) to backend. Backend processes CSV and returns normalized JSON (transactions).

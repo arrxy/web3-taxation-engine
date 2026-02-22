@@ -1,9 +1,10 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect } from "react";
-import type { AppStatus, ExplainabilityContext } from "@/types";
+import type { AppStatus, ExplainabilityContext, IngestResponse } from "@/types";
 
 const HAS_UPLOADED_KEY = "crypto-tax-has-uploaded";
+const WALLET_DATA_KEY = "crypto-tax-wallet-data";
 
 interface AppStateValue {
   status: AppStatus;
@@ -17,6 +18,8 @@ interface AppStateValue {
   setExplainabilityOpen: (open: boolean) => void;
   hasUploaded: boolean;
   setHasUploaded: (v: boolean) => void;
+  walletData: IngestResponse | null;
+  setWalletData: (data: IngestResponse | null) => void;
 }
 
 const AppStateContext = createContext<AppStateValue | null>(null);
@@ -28,10 +31,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [explainability, setExplainability] = useState<ExplainabilityContext | null>(null);
   const [explainabilityOpen, setExplainabilityOpen] = useState(false);
   const [hasUploaded, setHasUploadedState] = useState(false);
+  const [walletData, setWalletDataState] = useState<IngestResponse | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     setHasUploadedState(localStorage.getItem(HAS_UPLOADED_KEY) === "true");
+    try {
+      const raw = localStorage.getItem(WALLET_DATA_KEY);
+      if (raw) setWalletDataState(JSON.parse(raw) as IngestResponse);
+    } catch {
+      localStorage.removeItem(WALLET_DATA_KEY);
+    }
   }, []);
 
   const setHasUploaded = (v: boolean) => {
@@ -39,6 +49,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     if (typeof window !== "undefined") {
       if (v) localStorage.setItem(HAS_UPLOADED_KEY, "true");
       else localStorage.removeItem(HAS_UPLOADED_KEY);
+    }
+  };
+
+  const setWalletData = (data: IngestResponse | null) => {
+    setWalletDataState(data);
+    if (typeof window !== "undefined") {
+      if (data) localStorage.setItem(WALLET_DATA_KEY, JSON.stringify(data));
+      else localStorage.removeItem(WALLET_DATA_KEY);
     }
   };
 
@@ -54,6 +72,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setExplainabilityOpen,
     hasUploaded,
     setHasUploaded,
+    walletData,
+    setWalletData,
   };
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;

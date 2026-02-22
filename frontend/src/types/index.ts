@@ -128,6 +128,38 @@ export interface AiInsight {
   error?: string;
 }
 
+// Wallet ingest API response (from backend POST /ingest)
+export interface IngestToken {
+  chainId: string;
+  tokenAddress: string;
+  balance: number;
+  priceCurrentUSD: number;
+  valueCurrentUSD: number;
+}
+
+export interface IngestTransaction {
+  txHash: string;
+  timestamp: number;
+  assetIn?: string;
+  assetInAddress?: string;
+  amountIn?: number;
+  assetOut?: string;
+  assetOutAddress?: string;
+  amountOut?: number;
+  chain: string;
+  txType: "buy" | "sell" | "swap" | "transfer";
+  assetInUSD?: number;
+  assetOutUSD?: number;
+}
+
+export interface IngestResponse {
+  accountDetails: {
+    tokens: IngestToken[];
+    totalCurrentUSD: number;
+  };
+  transactions: IngestTransaction[];
+}
+
 // Upload / ingest
 export interface FileMeta {
   name: string;
