@@ -49,7 +49,17 @@ async fetchTransactions(address: string): Promise<any[]> {
       url.searchParams.append('before', before);
     }
 
-    const response = await axios.get(url.toString());
+    let response;
+    try {
+      response = await axios.get(url.toString());
+    } catch (err: any) {
+      if (err?.response?.status === 429) {
+        await new Promise(r => setTimeout(r, 3000));
+        response = await axios.get(url.toString());
+      } else {
+        throw err;
+      }
+    }
     const batch = response.data;
 
     if (!batch || batch.length === 0) {

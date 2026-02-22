@@ -125,41 +125,113 @@ function mockComplianceReport(): ComplianceReport {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 
-/** Ingest wallet by address. Backend returns accountDetails (tokens, totalCurrentUSD) and transactions. */
+/** Ingest wallet: POST to /api/ingest (Next proxy), which forwards to backend /ingest. */
 export async function ingestWallet(address: string): Promise<IngestResponse> {
-  const res = await fetch(`${API_BASE}/ingest`, {
+  const res = await fetch("/api/ingest", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ address: address.trim() }),
   });
+  const raw = await res.text();
   if (!res.ok) {
-    const text = await res.text();
-    throw new Error(text || `Ingest failed: ${res.status}`);
+    let message = raw;
+    try {
+      const j = JSON.parse(raw);
+      message = j.detail || j.error || j.message || message;
+    } catch {
+      if (raw.startsWith("<!") || raw.startsWith("<html")) {
+        message = "Backend not reachable. Run the backend (e.g. in backend/: npm run start) and run frontend on a different port (e.g. npm run dev:port3001).";
+      }
+    }
+    throw new Error(message || `Ingest failed: ${res.status}`);
   }
-  return res.json();
+  return raw ? JSON.parse(raw) : {};
 }
 
-/** Map ingest response to PortfolioSnapshot (holdings from tokens, total from totalCurrentUSD). */
+/**
+ * Compute weighted-average cost per unit for each token from transactions (chronological),
+ * then return cost basis = weightedAvgCostPerUnit * currentBalance for each token.
+ */
+function computeWeightedAverageCostBasis(
+  tokens: IngestToken[],
+  transactions: IngestTransaction[]
+): Record<string, number> {
+  const currentBalanceByAddress: Record<string, number> = {};
+  for (const t of tokens) currentBalanceByAddress[t.tokenAddress] = t.balance;
+
+  const sortedTxns = [...(transactions ?? [])].sort((a, b) => (a.timestamp ?? 0) - (b.timestamp ?? 0));
+
+  const totalCostByAddress: Record<string, number> = {};
+  const totalAmountByAddress: Record<string, number> = {};
+  for (const t of tokens) {
+    totalCostByAddress[t.tokenAddress] = 0;
+    totalAmountByAddress[t.tokenAddress] = 0;
+  }
+
+  for (const tx of sortedTxns) {
+    if (tx.assetOutAddress != null) {
+      const addr = tx.assetOutAddress;
+      const amountOut = Number(tx.amountOut ?? 0);
+      const costIn = Number(tx.assetInUSD ?? 0);
+      if (amountOut > 0) {
+        totalCostByAddress[addr] = (totalCostByAddress[addr] ?? 0) + costIn;
+        totalAmountByAddress[addr] = (totalAmountByAddress[addr] ?? 0) + amountOut;
+      }
+    }
+    if (tx.assetInAddress != null) {
+      const addr = tx.assetInAddress;
+      const amountIn = Number(tx.amountIn ?? 0);
+      const totalCost = totalCostByAddress[addr] ?? 0;
+      const totalAmount = totalAmountByAddress[addr] ?? 0;
+      if (amountIn > 0 && totalAmount > 0) {
+        const costPerUnit = totalCost / totalAmount;
+        const costRemoved = costPerUnit * amountIn;
+        totalCostByAddress[addr] = Math.max(0, totalCost - costRemoved);
+        totalAmountByAddress[addr] = Math.max(0, totalAmount - amountIn);
+      }
+    }
+  }
+
+  const costBasisByAddress: Record<string, number> = {};
+  for (const t of tokens) {
+    const addr = t.tokenAddress;
+    const totalCost = totalCostByAddress[addr] ?? 0;
+    const totalAmount = totalAmountByAddress[addr] ?? 0;
+    const weightedAvgCostPerUnit = totalAmount > 0 ? totalCost / totalAmount : 0;
+    const currentBalance = currentBalanceByAddress[addr] ?? t.balance;
+    costBasisByAddress[addr] = weightedAvgCostPerUnit * currentBalance;
+  }
+  return costBasisByAddress;
+}
+
+/** Map ingest response to PortfolioSnapshot (holdings from tokens; cost basis from tx history; value/gain from backend). */
 export function ingestToPortfolioSnapshot(data: IngestResponse): PortfolioSnapshot {
   const { accountDetails } = data;
   const tokens = accountDetails.tokens ?? [];
   const totalValueUsd = accountDetails.totalCurrentUSD ?? 0;
+  const costByAddress = computeWeightedAverageCostBasis(tokens, data.transactions);
 
-  const holdings: Holding[] = tokens.map((t: IngestToken) => {
-    const valueUsd = t.valueCurrentUSD ?? t.balance * (t.priceCurrentUSD ?? 0);
-    const price = t.priceCurrentUSD ?? 0;
-    const chainId = t.chainId ?? "solana";
-    return {
-      asset: getAssetName(chainId, t.tokenAddress),
-      amount: t.balance,
-      costBasisUsd: valueUsd,
-      costBasisPerUnit: price || 1,
-      currentPriceUsd: price,
-      unrealizedGainUsd: 0,
-      unrealizedGainPercent: 0,
-      lotIds: [],
-    };
-  });
+  const holdings: Holding[] = tokens
+    .map((t: IngestToken) => {
+      const valueUsd = t.valueCurrentUSD ?? t.balance * (t.priceCurrentUSD ?? 0);
+      const price = t.priceCurrentUSD ?? 0;
+      const chainId = t.chainId ?? "solana";
+      const costBasisUsd = Math.max(0, costByAddress[t.tokenAddress] ?? 0) || valueUsd;
+      const unrealizedGainUsd = valueUsd - costBasisUsd;
+      const unrealizedGainPercent = costBasisUsd > 0 ? (unrealizedGainUsd / costBasisUsd) * 100 : 0;
+      return {
+        id: t.tokenAddress,
+        asset: (t.symbol?.trim() || t.name?.trim()) || getAssetName(chainId, t.tokenAddress),
+        amount: t.balance,
+        costBasisUsd,
+        costBasisPerUnit: costBasisUsd > 0 && t.balance > 0 ? costBasisUsd / t.balance : price || 1,
+        currentPriceUsd: price,
+        unrealizedGainUsd,
+        unrealizedGainPercent,
+        lotIds: [],
+      };
+    })
+    .filter((h) => Math.round(h.amount * (h.currentPriceUsd ?? 0) * 100) / 100 > 0);
 
   const unrealizedGainsUsd = holdings.reduce((s, h) => s + h.unrealizedGainUsd, 0);
   const pricedCount = tokens.filter((t: IngestToken) => (t.priceCurrentUSD ?? 0) > 0).length;
@@ -185,21 +257,31 @@ export function ingestToTransactions(data: IngestResponse): Transaction[] {
   const chain = data.transactions?.[0]?.chain ?? "solana";
   return (data.transactions ?? []).map((tx: IngestTransaction, i: number) => {
     const ts = tx.timestamp != null ? new Date(tx.timestamp).toISOString() : new Date().toISOString();
+    const amountOut = Number(tx.amountOut ?? 0);
+    const amountIn = Number(tx.amountIn ?? 0);
+    const assetInUSD = Number(tx.assetInUSD ?? 0);
+    const assetOutUSD = Number(tx.assetOutUSD ?? 0);
     const priceUsd =
-      tx.amountIn != null && (tx.amountIn as number) > 0 && tx.assetInUSD != null
-        ? (tx.assetInUSD as number) / (tx.amountIn as number)
-        : tx.amountOut != null && (tx.amountOut as number) > 0 && tx.assetOutUSD != null
-          ? (tx.assetOutUSD as number) / (tx.amountOut as number)
+      amountIn > 0 && tx.assetInUSD != null
+        ? assetInUSD / amountIn
+        : amountOut > 0 && tx.assetOutUSD != null
+          ? assetOutUSD / amountOut
           : undefined;
+    const priceBoughtPerUnit = amountOut > 0 && assetInUSD > 0 ? assetInUSD / amountOut : undefined;
     const txChain = tx.chain ?? chain;
+    const assetInDisplay = tx.assetInSymbol ?? tx.assetIn ?? getAssetName(txChain, tx.assetInAddress ?? "");
+    const assetOutDisplay = tx.assetOutSymbol ?? tx.assetOut ?? getAssetName(txChain, tx.assetOutAddress ?? "");
     return {
-      id: tx.txHash?.slice(0, 16) ?? `tx-${i}`,
+      id: tx.txHash ?? `tx-${i}`,
       timestamp: ts,
-      assetIn: tx.assetIn ?? getAssetName(txChain, tx.assetInAddress ?? ""),
-      assetOut: tx.assetOut ?? getAssetName(txChain, tx.assetOutAddress ?? ""),
-      amountIn: tx.amountIn ?? 0,
-      amountOut: tx.amountOut ?? 0,
+      assetIn: assetInDisplay,
+      assetOut: assetOutDisplay,
+      amountIn,
+      amountOut,
       priceUsd,
+      priceBoughtPerUnit,
+      amountInvestedUsd: assetInUSD > 0 ? assetInUSD : undefined,
+      amountReceivedUsd: assetOutUSD > 0 ? assetOutUSD : undefined,
       source,
       txType: tx.txType ?? "swap",
       txHash: tx.txHash,

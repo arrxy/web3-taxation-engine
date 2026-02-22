@@ -1,6 +1,6 @@
 // ingestion.controller.ts
 
-import { Controller, Post, Body } from '@nestjs/common';
+import { Controller, Post, Body, BadRequestException } from '@nestjs/common';
 import { IngestionService } from './ingestion.service';
 
 @Controller('ingest')
@@ -9,6 +9,21 @@ export class IngestionController {
 
   @Post()
   async ingest(@Body() body: any) {
-    return this.ingestionService.ingest(body);
+    if (!body || typeof body !== 'object') {
+      throw new BadRequestException('Request body must be an object with "address"');
+    }
+    const address = body.address;
+    if (typeof address !== 'string' || !address.trim()) {
+      throw new BadRequestException('"address" is required and must be a non-empty string');
+    }
+    try {
+      return await this.ingestionService.ingest({ address: address.trim() });
+    } catch (err: any) {
+      if (err?.status === 400 || err instanceof BadRequestException) {
+        throw err;
+      }
+      const message = err?.message || 'Ingest failed';
+      throw new BadRequestException(message);
+    }
   }
 }

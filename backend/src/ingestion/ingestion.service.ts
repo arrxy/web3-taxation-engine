@@ -23,7 +23,7 @@ export function detectChainFamily(address: string): ChainFamily {
     return 'solana';
   }
 
-  throw new Error('Invalid or unsupported wallet address format');
+  throw new BadRequestException('Invalid or unsupported wallet address format');
 }
 @Injectable()
 export class IngestionService {
@@ -159,19 +159,34 @@ async populateUSDValues(
   });
 }
   
-async ingest(data: { chain: SupportedChain; address: string }): Promise<{ transactions: UnifiedTransaction[]; accountDetails: any }> {
+async ingest(data: { chain?: SupportedChain; address: string }): Promise<{ transactions: UnifiedTransaction[]; accountDetails: any }> {
     if (!data?.address) {
-      throw new BadRequestException('chain and address are required');
+      throw new BadRequestException('address is required');
     }
 
     const { address } = data;
     let chain: SupportedChain;
-    chain = detectChainFamily(address) === 'evm' ? 'evm' : 'solana';
+    try {
+      chain = detectChainFamily(address) === 'evm' ? 'evm' : 'solana';
+    } catch (e) {
+      throw e instanceof BadRequestException ? e : new BadRequestException(e?.message || 'Invalid wallet address');
+    }
     // SOLANA
     if (chain === 'solana') {
-      const solanaAdapter = new SolanaAdapter();
-      const txns = await solanaAdapter.fetchAndNormalize(address);
-      return this.buildAccountSummary(txns);
+      try {
+        const solanaAdapter = new SolanaAdapter();
+        const txns = await solanaAdapter.fetchAndNormalize(address);
+        return await this.buildAccountSummary(txns);
+      } catch (e: any) {
+        const status = e?.response?.status;
+        if (status === 429) {
+          throw new BadRequestException(
+            'Rate limit exceeded. The data provider (Helius) is limiting requests. Please try again in a few minutes.'
+          );
+        }
+        const msg = e?.response?.data?.message ?? e?.message ?? 'Failed to fetch Solana data';
+        throw new BadRequestException(msg);
+      }
     }
 
     // EVM CHAINS

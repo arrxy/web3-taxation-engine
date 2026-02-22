@@ -9,6 +9,12 @@ export interface Transaction {
   amountIn: number;
   amountOut: number;
   priceUsd?: number;
+  /** Price per unit of the token received (bought) when applicable: assetInUSD/amountOut */
+  priceBoughtPerUnit?: number;
+  /** USD invested (e.g. for buy) from assetInUSD */
+  amountInvestedUsd?: number;
+  /** USD received (e.g. for sell) from assetOutUSD */
+  amountReceivedUsd?: number;
   fee?: number;
   feeAsset?: string;
   source: "binance" | "phantom" | "jupiter" | "manual";
@@ -32,6 +38,8 @@ export interface Holding {
   unrealizedGainPercent: number;
   acquisitionDate?: string;
   lotIds?: string[];
+  /** Unique id (e.g. token address) for list keys; avoids duplicate keys when asset symbol repeats */
+  id?: string;
 }
 
 export interface PortfolioSnapshot {
@@ -133,6 +141,8 @@ export interface IngestToken {
   chainId: string;
   tokenAddress: string;
   balance: number;
+  name?: string;
+  symbol?: string;
   priceCurrentUSD: number;
   valueCurrentUSD: number;
 }
@@ -142,9 +152,13 @@ export interface IngestTransaction {
   timestamp: number;
   assetIn?: string;
   assetInAddress?: string;
+  assetInSymbol?: string;
+  assetInTokenName?: string;
   amountIn?: number;
   assetOut?: string;
   assetOutAddress?: string;
+  assetOutSymbol?: string;
+  assetOutTokenName?: string;
   amountOut?: number;
   chain: string;
   txType: "buy" | "sell" | "swap" | "transfer";

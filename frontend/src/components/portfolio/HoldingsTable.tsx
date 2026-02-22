@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Holding } from "@/types";
-import { formatUsd, formatPercent } from "@/lib/format";
+import { formatUsd, formatPercent, formatNumber } from "@/lib/format";
 import HudCard from "@/components/ui/HudCard";
 import { HudTable, HudTableHead, HudTableBody, HudTableRow, HudTableCell, HudTableTh } from "@/components/ui/HudTable";
 
@@ -29,20 +29,22 @@ export default function HoldingsTable({ holdings }: Props) {
           <HudTableHead>
             <tr>
               <HudTableTh>Asset</HudTableTh>
-              <HudTableTh>Amount</HudTableTh>
-              <HudTableTh>Cost basis</HudTableTh>
-              <HudTableTh>Value</HudTableTh>
+              <HudTableTh>NUMBER OF TOKENS</HudTableTh>
+              <HudTableTh>INVESTED VALUE</HudTableTh>
+              <HudTableTh>CURRENT VALUE</HudTableTh>
               <HudTableTh>Gain / %</HudTableTh>
             </tr>
           </HudTableHead>
           <HudTableBody>
-            {filtered.map((h) => (
-              <HudTableRow key={h.asset}>
+            {filtered.map((h, index) => (
+              <HudTableRow key={h.id ?? `holding-${index}`}>
                 <HudTableCell className="font-medium">{h.asset}</HudTableCell>
-                <HudTableCell>{h.amount}</HudTableCell>
+                <HudTableCell>{formatNumber(h.amount)}</HudTableCell>
                 <HudTableCell>{formatUsd(h.costBasisUsd)}</HudTableCell>
-                <HudTableCell>{formatUsd(h.amount * (h.currentPriceUsd ?? h.costBasisPerUnit))}</HudTableCell>
-                <HudTableCell className="text-[var(--teal)]">{formatUsd(h.unrealizedGainUsd)} ({formatPercent(h.unrealizedGainPercent)})</HudTableCell>
+                <HudTableCell>{formatUsd(h.amount * (h.currentPriceUsd ?? 0) || h.costBasisUsd + h.unrealizedGainUsd)}</HudTableCell>
+                <HudTableCell className={h.unrealizedGainUsd >= 0 ? "text-green-500" : "text-red-400"}>
+                  {formatUsd(h.unrealizedGainUsd)} ({formatPercent(h.unrealizedGainPercent)})
+                </HudTableCell>
               </HudTableRow>
             ))}
           </HudTableBody>
