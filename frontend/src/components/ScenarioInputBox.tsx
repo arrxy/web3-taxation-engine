@@ -37,7 +37,7 @@ export default function ScenarioInputBox({
 
   return (
     <div className="space-y-4 rounded-xl bg-slate-800/50 border border-slate-700/50 p-4">
-      <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">
+      <h3 className="text-base font-semibold text-slate-300 uppercase tracking-wider">
         Input
       </h3>
       <label className="flex items-center gap-2 cursor-pointer">

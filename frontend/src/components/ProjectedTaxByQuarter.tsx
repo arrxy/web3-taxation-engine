@@ -14,7 +14,7 @@ type Props = {
 export default function ProjectedTaxByQuarter({ data = SAMPLE_QUARTERS }: Props) {
   return (
     <div className="rounded-xl bg-slate-800/50 border border-slate-700/50 p-4">
-      <h3 className="text-sm font-semibold text-slate-200 mb-3 flex items-center gap-2">
+      <h3 className="text-base font-semibold text-slate-200 mb-3 flex items-center gap-2">
         <span className="text-amber-400">Projected tax by quarter</span>
         <span className="text-xs font-normal text-slate-500">(Hold longer scenario)</span>
       </h3>

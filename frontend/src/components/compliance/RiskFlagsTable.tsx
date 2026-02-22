@@ -7,7 +7,6 @@ import { HudTable, HudTableHead, HudTableBody, HudTableRow, HudTableCell, HudTab
 
 type Props = {
   flags: RiskFlag[];
-  onFix: (flag: RiskFlag) => void;
 };
 
 function SeverityTag({ severity }: { severity: string }) {
@@ -21,10 +20,13 @@ function SeverityTag({ severity }: { severity: string }) {
   return <span className={className}>{severity}</span>;
 }
 
-export default function RiskFlagsTable({ flags, onFix }: Props) {
+export default function RiskFlagsTable({ flags }: Props) {
   return (
     <HudCard className="overflow-hidden">
-      <h3 className="text-sm font-semibold text-[var(--text)] p-4 border-b border-[var(--borderSoft)]">Risk flags</h3>
+      <div className="p-4 border-b border-[var(--borderSoft)]">
+        <h3 className="text-base font-semibold text-[var(--cyan)] font-[var(--font-orbitron)]">Risk flags</h3>
+        <p className="text-sm text-[var(--muted)] mt-0.5">Severity, category, and impact by transaction</p>
+      </div>
       <div className="overflow-x-auto">
         <HudTable>
           <HudTableHead>
@@ -33,7 +35,7 @@ export default function RiskFlagsTable({ flags, onFix }: Props) {
               <HudTableTh>Category</HudTableTh>
               <HudTableTh>Title</HudTableTh>
               <HudTableTh>Impact range</HudTableTh>
-              <HudTableTh className="w-24" />
+              <HudTableTh>Transaction IDs</HudTableTh>
             </tr>
           </HudTableHead>
           <HudTableBody>
@@ -45,16 +47,16 @@ export default function RiskFlagsTable({ flags, onFix }: Props) {
                 <HudTableCell className="text-[var(--muted)]">
                   {f.impactedEstimateMinUsd != null && f.impactedEstimateMaxUsd != null
                     ? `${formatUsd(f.impactedEstimateMinUsd)} – ${formatUsd(f.impactedEstimateMaxUsd)}`
-                    : "—"}
+                    : "Not available"}
                 </HudTableCell>
-                <HudTableCell>
-                  <button
-                    type="button"
-                    onClick={() => onFix(f)}
-                    className="text-[var(--cyan)] hover:underline text-xs font-medium"
-                  >
-                    Fix now
-                  </button>
+                <HudTableCell className="text-[var(--muted)] max-w-[14rem]">
+                  {Array.isArray(f.txIds) && f.txIds.length > 0 ? (
+                    <div className="truncate" title={f.txIds.join(", ")}>
+                      {f.txIds.join(", ")}
+                    </div>
+                  ) : (
+                    "Not available"
+                  )}
                 </HudTableCell>
               </HudTableRow>
             ))}

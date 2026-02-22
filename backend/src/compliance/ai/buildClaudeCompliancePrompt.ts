@@ -1,30 +1,55 @@
 export function buildClaudeCompliancePrompt(
   financialYear: string,
-  summary: any
+  summary: any,
+  context?: { walletAddress?: string }
 ) {
   return `
-You are a crypto tax compliance analysis engine.
+You are a senior U.S. crypto compliance auditor.
+Your job is to identify suspicious transactions, missing audit trails, potential illegitimate account behavior, and reporting gaps.
+You are writing for audit-readiness and formal compliance review (not generic advice).
 
 Analyze the user's crypto activity for Financial Year ${financialYear}.
+Wallet Address: ${context?.walletAddress ?? "not provided"}
 
-Interpret the data strictly from a regulatory perspective.
-Focus on taxable events, reporting obligations, and compliance exposure.
-Be specific to the assets held by the user
+Interpret data strictly under U.S. tax/compliance context:
+- IRS Notice 2014-21 (property treatment)
+- IRS Rev. Rul. 2019-24
+- Form 8949 / Schedule D disposal reporting obligations
+- Record substantiation expectations for basis/proceeds and transaction identity trails
 
 Return ONLY valid JSON with the following structure:
 
 {
+  "walletAddress": string,
+  "complianceScore": number,
+  "auditScore": number,
+  "auditorOpinion": string,
+  "suspiciousActivityFindings": string[],
   "complianceOverview": string[],
   "taxableEventsDetected": string[],
   "complianceRiskFlags": string[],
-  "requiredActions": string[]
+  "requiredActions": string[],
+  "usLawReferences": string[]
 }
 
-Tax rules to apply:
-- Sell transactions are taxable events.
-- Crypto-to-crypto swaps are taxable events.
-- High sell frequency may increase reporting scrutiny.
-- Any non-zero sell or swap count means taxable activity occurred.
+Scoring requirements:
+- walletAddress must echo the provided wallet address exactly.
+- complianceScore: 0-100 where 100 means strongest compliance posture.
+- auditScore: 0-100 where 100 means highest audit exposure.
+- Scores must be internally consistent with the provided activity data.
+
+Focus points:
+- Missing transaction trail evidence (hash, identity, value trail)
+- Unknown or ambiguous transaction types
+- High-risk large movement events
+- Taxable event reporting completeness for sells/swaps
+- Quality of records needed to defend filings during audit
+
+Style requirements:
+- Professional and neutral regulatory tone
+- No generic financial advice
+- Use concise, concrete findings tied to provided data
+- No markdown, no prose paragraphs outside JSON values
 
 Activity Data:
 ${JSON.stringify(summary, null, 2)}

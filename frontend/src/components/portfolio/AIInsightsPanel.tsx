@@ -37,7 +37,7 @@ export default function AIInsightsPanel() {
 
   return (
     <HudCard className="p-4 flex flex-col min-h-[180px] max-h-[320px] h-full">
-      <h3 className="text-sm font-semibold text-[var(--text)] mb-3 shrink-0">AI Portfolio Intelligence</h3>
+      <h3 className="text-base font-semibold text-[var(--text)] mb-3 shrink-0">AI Portfolio Intelligence</h3>
       {insight?.error && <p className="text-amber-400 text-xs mb-2 shrink-0">{insight.error}</p>}
       <div
         className="w-full shrink-0 overflow-y-auto overflow-x-hidden pr-1"

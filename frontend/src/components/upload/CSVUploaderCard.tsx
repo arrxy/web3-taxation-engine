@@ -43,7 +43,7 @@ export default function CSVUploaderCard({ onFilesAccepted, disabled }: Props) {
       <span className="absolute top-0 right-0 w-4 h-4 border-r-2 border-t-2 border-[var(--cyan)] opacity-80 rounded-tr" />
       <span className="absolute bottom-0 left-0 w-4 h-4 border-l-2 border-b-2 border-[var(--cyan)] opacity-80 rounded-bl" />
       <span className="absolute bottom-0 right-0 w-4 h-4 border-r-2 border-b-2 border-[var(--cyan)] opacity-80 rounded-br" />
-      <h3 className="text-sm font-semibold text-[var(--text)] mb-3">CSV Upload</h3>
+      <h3 className="text-base font-semibold text-[var(--text)] mb-3">CSV Upload</h3>
       <div
         onDrop={handleDrop}
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}

@@ -19,7 +19,7 @@ const HUD_GRID = "rgba(34, 211, 238, 0.08)";
 export default function NetProceedsOverTimeChart({ data }: Props) {
   return (
     <HudCard className="p-5">
-      <h3 className="text-sm font-semibold text-[var(--cyan)] mb-4">Cumulative scenario outcomes</h3>
+      <h3 className="text-base font-semibold text-[var(--cyan)] mb-4">Cumulative scenario outcomes</h3>
       <ResponsiveContainer width="100%" height={230}>
         <LineChart data={data} margin={{ top: 5, right: 5, left: 0, bottom: 5 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={HUD_GRID} />

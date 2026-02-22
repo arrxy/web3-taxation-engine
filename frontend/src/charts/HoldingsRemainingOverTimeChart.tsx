@@ -18,7 +18,7 @@ const HUD_GRID = "rgba(34, 211, 238, 0.08)";
 export default function HoldingsRemainingOverTimeChart({ data }: Props) {
   return (
     <HudCard className="p-5">
-      <h3 className="text-sm font-semibold text-[var(--cyan)] mb-4">Portfolio drawdown trajectory</h3>
+      <h3 className="text-base font-semibold text-[var(--cyan)] mb-4">Portfolio drawdown trajectory</h3>
       <ResponsiveContainer width="100%" height={230}>
         <AreaChart data={data} margin={{ top: 5, right: 5, left: 0, bottom: 5 }}>
           <defs>
@@ -30,7 +30,7 @@ export default function HoldingsRemainingOverTimeChart({ data }: Props) {
           <CartesianGrid strokeDasharray="3 3" stroke={HUD_GRID} />
           <XAxis dataKey="period" stroke="var(--muted)" tick={{ fontSize: 11, fill: "var(--muted)" }} />
           <YAxis stroke="var(--muted)" tick={{ fontSize: 11, fill: "var(--muted)" }} tickFormatter={(v) => (v >= 1000 ? `$${v / 1000}k` : `$${v}`)} />
-          <Tooltip contentStyle={HUD_TOOLTIP} formatter={(v: number) => [`$${v.toLocaleString()}`, ""]} />
+          <Tooltip contentStyle={HUD_TOOLTIP} labelStyle={{ color: "var(--text)" }} itemStyle={{ color: "var(--text)" }} formatter={(v: number) => [`$${v.toLocaleString()}`, ""]} />
           <Legend wrapperStyle={{ fontSize: 11 }} formatter={(value) => <span style={{ color: "var(--muted)" }}>{value}</span>} />
           <Area type="monotone" dataKey="holdingsRemainingUsd" stroke="var(--cyan)" fill="url(#holdRemainingGrad)" strokeWidth={2} name="Remaining portfolio" />
           <Line type="monotone" dataKey="cumulativeSoldUsd" stroke="#00E5B4" strokeWidth={2} dot={{ fill: "#00E5B4", r: 2 }} name="Cumulative sold" />

@@ -645,6 +645,7 @@ export async function runSimulateApi(
   return {
     scenarioResult: data.scenarioResult ?? {},
     aiInsights: data.aiInsights ?? {},
+    simulationComplianceInsights: data.simulationComplianceInsights ?? null,
   };
 }
 
@@ -1220,7 +1221,7 @@ export async function runScenarioSimulation(
           ? snapshot.holdings.map((h) => h.asset)
           : (input.selectedAssets ?? []);
 
-      const { scenarioResult, aiInsights } = await runSimulateApi(
+      const { scenarioResult, aiInsights, simulationComplianceInsights } = await runSimulateApi(
         { accountDetails: walletData.accountDetails, transactions: walletData.transactions },
         scenario,
         selectedAddresses,
@@ -1241,11 +1242,20 @@ export async function runScenarioSimulation(
         insightsToUse = buildClientFallbackInsights(scenarioResult, result);
       }
       const tabs = mapAiInsightsToTabs(insightsToUse);
+      const august =
+        simulationComplianceInsights?.complianceBullets?.length > 0
+          ? {
+              sponsor: "august" as const,
+              timestamp: new Date().toISOString(),
+              inputsUsed: ["simulation result", "Claude compliance"],
+              summaryBullets: simulationComplianceInsights.complianceBullets,
+            }
+          : tabs.august;
       return {
         result,
         claude: tabs.claude,
         nemotron: tabs.nemotron,
-        august: tabs.august,
+        august,
       };
     } catch (err) {
       console.error("Simulate API failed", err);
@@ -1391,8 +1401,402 @@ export async function resolveComplianceFlag(flagId: string, resolution: "fixed" 
   return { success: true };
 }
 
-export async function getComplianceReport(): Promise<ComplianceReport> {
-  await delay();
-  maybeFail(false, "Compliance report failed");
-  return mockComplianceReport();
+type ComplianceApiSummary = {
+  totalTransactions?: number;
+  totalBuyUSD?: number;
+  totalSellUSD?: number;
+  sellCount?: number;
+  swapCount?: number;
+  transferCount?: number;
+  highFrequencyTrader?: boolean;
+  hasTaxableEvents?: boolean;
+  suspiciousCount?: number;
+  missingValueTrailCount?: number;
+  missingIdentityTrailCount?: number;
+  unknownTypeCount?: number;
+  futureDatedCount?: number;
+  largeMovementCount?: number;
+  complianceScore?: number;
+  auditScore?: number;
+  suspiciousTransactions?: Array<{
+    txHash?: string;
+    txType?: string;
+    reason?: string;
+    riskLevel?: "high" | "medium" | "low";
+    amountUSD?: number;
+    timestamp?: number;
+  }>;
+};
+
+type ComplianceApiResponse = {
+  financialYear?: string;
+  walletAddress?: string;
+  complianceSummary?: ComplianceApiSummary;
+  complianceInsights?: string | Record<string, unknown>;
+  availableFinancialYears?: number[];
+};
+
+export type ComplianceDetails = {
+  report: ComplianceReport;
+  financialYear: string;
+  insightBullets: string[];
+  availableFinancialYears?: number[];
+};
+
+function parseComplianceInsightBullets(raw: unknown): string[] {
+  if (raw == null) return [];
+  if (typeof raw === "object") {
+    const obj = raw as Record<string, unknown>;
+    const buckets = [
+      "auditorOpinion",
+      "suspiciousActivityFindings",
+      "complianceOverview",
+      "taxableEventsDetected",
+      "complianceRiskFlags",
+      "requiredActions",
+      "usLawReferences",
+    ];
+    const out: string[] = [];
+    for (const k of buckets) {
+      if (k === "auditorOpinion" && typeof obj[k] === "string" && obj[k]!.trim()) {
+        out.push(obj[k] as string);
+        continue;
+      }
+      const arr = obj[k];
+      if (Array.isArray(arr)) {
+        for (const v of arr) {
+          if (typeof v === "string" && v.trim()) out.push(v.trim());
+        }
+      }
+    }
+    return out;
+  }
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  const text = raw.trim();
+  if (text.startsWith("{")) {
+    try {
+      return parseComplianceInsightBullets(JSON.parse(text));
+    } catch {
+      return [text];
+    }
+  }
+  return text
+    .split(/\n+/)
+    .map((s) => s.replace(/^[-*\d.)\s]+/, "").trim())
+    .filter(Boolean);
+}
+
+function mapComplianceToReport(
+  walletData: IngestResponse,
+  summary: ComplianceApiSummary,
+  insightBullets: string[]
+): ComplianceReport {
+  const txs = walletData.transactions ?? [];
+  const totalTransactions = Number(summary.totalTransactions ?? txs.length);
+  const totalSellUSD = Number(summary.totalSellUSD ?? 0);
+  const sellCount = Number(summary.sellCount ?? 0);
+  const swapCount = Number(summary.swapCount ?? 0);
+  const transferCountFromSummary = Number(summary.transferCount ?? 0);
+  const highFrequencyTrader = Boolean(summary.highFrequencyTrader);
+  const hasTaxableEvents = Boolean(summary.hasTaxableEvents ?? (sellCount + swapCount > 0));
+  const suspiciousCountFromSummary = Number(summary.suspiciousCount ?? 0);
+  const missingValueTrailFromSummary = Number(summary.missingValueTrailCount ?? 0);
+  const missingIdentityTrailFromSummary = Number(summary.missingIdentityTrailCount ?? 0);
+  const unknownTypeFromSummary = Number(summary.unknownTypeCount ?? 0);
+  const largeMovementCount = Number(summary.largeMovementCount ?? 0);
+
+  const txId = (tx: IngestTransaction, idx: number): string => tx.txHash ?? `no-hash-${idx + 1}`;
+  const missingPriceTxs = txs.filter((tx) => {
+    if (tx.txType === "buy") return !(Number(tx.assetInUSD ?? 0) > 0);
+    if (tx.txType === "sell") return !(Number(tx.assetOutUSD ?? 0) > 0);
+    if (tx.txType === "swap") return !(Number(tx.assetInUSD ?? 0) > 0) || !(Number(tx.assetOutUSD ?? 0) > 0);
+    return false;
+  });
+  const missingPriceCount = missingPriceTxs.length;
+  const missingValueTrailTxs = txs.filter((tx) => {
+    if (tx.txType === "buy") return !(Number(tx.assetInUSD ?? 0) > 0);
+    if (tx.txType === "sell") return !(Number(tx.assetOutUSD ?? 0) > 0);
+    if (tx.txType === "swap") return !(Number(tx.assetInUSD ?? 0) > 0) || !(Number(tx.assetOutUSD ?? 0) > 0);
+    return false;
+  });
+
+  const unclassifiedTxs = txs.filter((tx) => {
+    const t = tx.txType;
+    return t !== "buy" && t !== "sell" && t !== "swap" && t !== "transfer";
+  });
+  const unclassifiedTxCount = unclassifiedTxs.length;
+
+  const transferTxs = txs.filter((tx) => tx.txType === "transfer");
+  const transferAmbiguityCount = transferCountFromSummary || transferTxs.length;
+
+  const hashCounts: Record<string, number> = {};
+  const duplicateTxIds: string[] = [];
+  for (const tx of txs) {
+    const k = (tx.txHash ?? "").toLowerCase();
+    if (!k) continue;
+    hashCounts[k] = (hashCounts[k] ?? 0) + 1;
+  }
+  for (let i = 0; i < txs.length; i++) {
+    const tx = txs[i];
+    const k = (tx.txHash ?? "").toLowerCase();
+    if (!k) continue;
+    if ((hashCounts[k] ?? 0) > 1) duplicateTxIds.push(txId(tx, i));
+  }
+  const duplicateCount = Object.values(hashCounts).reduce((sum, n) => sum + (n > 1 ? n - 1 : 0), 0);
+  const suspiciousTxIds = (summary.suspiciousTransactions ?? [])
+    .map((s, i) => {
+      const h = (s.txHash ?? "").trim();
+      return h || `no-hash-suspicious-${i + 1}`;
+    })
+    .filter(Boolean);
+  const fallbackTxIds = txs.slice(0, 20).map((tx, i) => txId(tx, i));
+  const impactMinBase = Math.round(totalSellUSD * 0.01);
+  const impactMaxBase = Math.round(Math.max(totalSellUSD * 0.05, impactMinBase));
+
+  const total = Math.max(1, totalTransactions);
+  const taxableRatio = (sellCount + swapCount) / total;
+  const fallbackAuditRiskScore = Math.round(
+    Math.max(
+      0,
+      Math.min(
+        100,
+        20 +
+          taxableRatio * 30 +
+          (highFrequencyTrader ? 15 : 0) +
+          Math.min(16, missingPriceCount * 3) +
+          Math.min(12, unclassifiedTxCount * 4) +
+          Math.min(8, transferAmbiguityCount * 2) +
+          Math.min(8, duplicateCount * 3) +
+          Math.min(10, missingIdentityTrailFromSummary * 3) +
+          Math.min(8, unknownTypeFromSummary * 2) +
+          Math.min(8, largeMovementCount * 2)
+      )
+    )
+  );
+  const auditRiskScore = Number.isFinite(Number(summary.auditScore))
+    ? Math.max(0, Math.min(100, Number(summary.auditScore)))
+    : fallbackAuditRiskScore;
+  const complianceScore = Number.isFinite(Number(summary.complianceScore))
+    ? Math.max(0, Math.min(100, Number(summary.complianceScore)))
+    : Math.max(0, 100 - auditRiskScore);
+
+  const flags: RiskFlag[] = [];
+  if (missingPriceCount > 0) {
+    flags.push({
+      id: "rf-missing-price",
+      category: "missing_price",
+      severity: missingPriceCount > 5 ? "high" : "medium",
+      title: "Missing USD prices detected",
+      description: `Found ${missingPriceCount} transaction(s) with incomplete USD valuation needed for tax reporting.`,
+      impactedEstimateMinUsd: Math.round(totalSellUSD * 0.01),
+      impactedEstimateMaxUsd: Math.round(totalSellUSD * 0.05),
+      txIds: missingPriceTxs.map((tx, i) => txId(tx, i)).slice(0, 20),
+    });
+  }
+  if (unclassifiedTxCount > 0) {
+    flags.push({
+      id: "rf-unclassified",
+      category: "unclassified_tx",
+      severity: unclassifiedTxCount > 3 ? "high" : "medium",
+      title: "Unclassified transaction activity",
+      description: `${unclassifiedTxCount} transaction(s) are missing a clear taxable classification.`,
+      impactedEstimateMinUsd: impactMinBase,
+      impactedEstimateMaxUsd: impactMaxBase,
+      txIds: unclassifiedTxs.map((tx, i) => txId(tx, i)).slice(0, 20),
+    });
+  }
+  if (transferAmbiguityCount > 0) {
+    flags.push({
+      id: "rf-transfer",
+      category: "transfer_ambiguity",
+      severity: transferAmbiguityCount > 5 ? "medium" : "low",
+      title: "Transfer ownership ambiguity",
+      description: `${transferAmbiguityCount} transfer transaction(s) may require ownership linkage evidence.`,
+      impactedEstimateMinUsd: impactMinBase,
+      impactedEstimateMaxUsd: impactMaxBase,
+      txIds: transferTxs.map((tx, i) => txId(tx, i)).slice(0, 20),
+    });
+  }
+  if (duplicateCount > 0) {
+    flags.push({
+      id: "rf-duplicate",
+      category: "duplicate",
+      severity: duplicateCount > 2 ? "medium" : "low",
+      title: "Potential duplicate transaction records",
+      description: `${duplicateCount} duplicate transaction hash occurrence(s) were found.`,
+      impactedEstimateMinUsd: impactMinBase,
+      impactedEstimateMaxUsd: impactMaxBase,
+      txIds: duplicateTxIds.slice(0, 20),
+    });
+  }
+  if (highFrequencyTrader) {
+    flags.push({
+      id: "rf-high-frequency",
+      category: "other",
+      severity: "medium",
+      title: "High-frequency taxable activity",
+      description: "Trading volume exceeds the high-frequency threshold and may require stronger supporting records.",
+      impactedEstimateMinUsd: impactMinBase,
+      impactedEstimateMaxUsd: impactMaxBase,
+      txIds: fallbackTxIds,
+    });
+  }
+  if (hasTaxableEvents && flags.length === 0) {
+    flags.push({
+      id: "rf-taxable-events",
+      category: "other",
+      severity: "low",
+      title: "Taxable events present",
+      description: "Sell/swap activity detected. Keep complete evidence for cost basis and proceeds.",
+      impactedEstimateMinUsd: impactMinBase,
+      impactedEstimateMaxUsd: impactMaxBase,
+      txIds: fallbackTxIds,
+    });
+  }
+  if (suspiciousCountFromSummary > 0) {
+    flags.push({
+      id: "rf-suspicious",
+      category: "other",
+      severity: suspiciousCountFromSummary > 5 ? "high" : "medium",
+      title: "Suspicious transaction patterns detected",
+      description: `${suspiciousCountFromSummary} transaction(s) were flagged for missing trail evidence or elevated compliance risk patterns.`,
+      impactedEstimateMinUsd: impactMinBase,
+      impactedEstimateMaxUsd: impactMaxBase,
+      txIds: (suspiciousTxIds.length > 0 ? suspiciousTxIds : fallbackTxIds).slice(0, 20),
+    });
+  }
+  if (missingValueTrailFromSummary > 0) {
+    flags.push({
+      id: "rf-value-trail",
+      category: "missing_price",
+      severity: missingValueTrailFromSummary > 3 ? "high" : "medium",
+      title: "Insufficient value trail support",
+      description: `${missingValueTrailFromSummary} transaction(s) are missing required USD value traceability for audit defense.`,
+      impactedEstimateMinUsd: impactMinBase,
+      impactedEstimateMaxUsd: impactMaxBase,
+      txIds: missingValueTrailTxs.map((tx, i) => txId(tx, i)).slice(0, 20),
+    });
+  }
+  if (missingIdentityTrailFromSummary > 0) {
+    flags.push({
+      id: "rf-identity-trail",
+      category: "other",
+      severity: "high",
+      title: "Missing transaction identity trail",
+      description: `${missingIdentityTrailFromSummary} transaction(s) are missing hash-level identity records.`,
+      impactedEstimateMinUsd: impactMinBase,
+      impactedEstimateMaxUsd: impactMaxBase,
+      txIds: fallbackTxIds,
+    });
+  }
+  if (insightBullets.length > 0) {
+    flags.push({
+      id: "rf-ai-insight",
+      category: "other",
+      severity: "low",
+      title: "AI compliance context",
+      description: insightBullets.slice(0, 2).join(" "),
+      impactedEstimateMinUsd: impactMinBase,
+      impactedEstimateMaxUsd: impactMaxBase,
+      txIds: fallbackTxIds,
+    });
+  }
+
+  return {
+    asOf: new Date().toISOString(),
+    complianceScore,
+    auditRiskScore,
+    flags,
+    missingPriceCount,
+    unclassifiedTxCount,
+    transferAmbiguityCount,
+  };
+}
+
+export async function getComplianceDetails(
+  walletData: IngestResponse,
+  fyStartYear?: number,
+  walletAddress?: string | null
+): Promise<ComplianceDetails> {
+  const sanitizeAddress = (v: string) => {
+    const t = (v ?? "").trim();
+    if (!t) return "";
+    if (t === "WALLET_NOT_PROVIDED" || t.toLowerCase() === "not provided") return "";
+    return t;
+  };
+  const resolvedWalletAddress =
+    sanitizeAddress(walletAddress ?? "") ||
+    sanitizeAddress(walletData.accountDetails?.walletAddress ?? "") ||
+    sanitizeAddress(walletData.accountDetails?.address ?? "") ||
+    sanitizeAddress((walletData as unknown as { walletAddress?: string })?.walletAddress ?? "") ||
+    sanitizeAddress((walletData as unknown as { address?: string })?.address ?? "") ||
+    "WALLET_NOT_PROVIDED";
+  const res = await fetch("/api/compliance", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ wallet: walletData, fyStartYear, walletAddress: resolvedWalletAddress }),
+  });
+  const raw = await res.text();
+  if (!res.ok) {
+    let message = raw;
+    try {
+      const j = JSON.parse(raw);
+      message = j.detail ?? j.error ?? j.message ?? message;
+    } catch {
+      if (raw.startsWith("<!") || raw.startsWith("<html")) {
+        message = "Backend not reachable. Run the backend and ensure NEXT_PUBLIC_API_URL points to it.";
+      }
+    }
+    throw new Error(message || `Compliance failed: ${res.status}`);
+  }
+  const data = (raw ? JSON.parse(raw) : {}) as ComplianceApiResponse;
+  const summary = data.complianceSummary ?? {};
+  const insightBullets = parseComplianceInsightBullets(data.complianceInsights);
+  const report = mapComplianceToReport(walletData, summary, insightBullets);
+  return {
+    report,
+    financialYear: data.financialYear ?? "Current FY",
+    insightBullets,
+    availableFinancialYears: data.availableFinancialYears ?? [],
+  };
+}
+
+export async function downloadCompliancePdf(
+  walletData: IngestResponse,
+  fyStartYear?: number,
+  walletAddress?: string | null
+): Promise<Blob> {
+  const sanitizeAddress = (v: string) => {
+    const t = (v ?? "").trim();
+    if (!t) return "";
+    if (t === "WALLET_NOT_PROVIDED" || t.toLowerCase() === "not provided") return "";
+    return t;
+  };
+  const resolvedWalletAddress =
+    sanitizeAddress(walletAddress ?? "") ||
+    sanitizeAddress(walletData.accountDetails?.walletAddress ?? "") ||
+    sanitizeAddress(walletData.accountDetails?.address ?? "") ||
+    sanitizeAddress((walletData as unknown as { walletAddress?: string })?.walletAddress ?? "") ||
+    sanitizeAddress((walletData as unknown as { address?: string })?.address ?? "") ||
+    "WALLET_NOT_PROVIDED";
+  const res = await fetch("/api/compliance/download", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ wallet: walletData, fyStartYear, walletAddress: resolvedWalletAddress }),
+  });
+  if (!res.ok) {
+    const raw = await res.text();
+    throw new Error(raw || `Compliance PDF download failed: ${res.status}`);
+  }
+  return res.blob();
+}
+
+export async function getComplianceReport(walletData?: IngestResponse | null): Promise<ComplianceReport> {
+  if (!walletData) {
+    await delay();
+    maybeFail(false, "Compliance report failed");
+    return mockComplianceReport();
+  }
+  const details = await getComplianceDetails(walletData);
+  return details.report;
 }

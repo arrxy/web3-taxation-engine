@@ -12,7 +12,7 @@ export default function ImportValidationPanel({ issues, valid }: Props) {
   const warnings = issues.filter((i) => i.type === "warning");
   return (
     <div className="glass-card p-4">
-      <h3 className="text-sm font-semibold text-slate-200 mb-3">Validation</h3>
+      <h3 className="text-base font-semibold text-slate-200 mb-3">Validation</h3>
       <div className="flex items-center gap-2 mb-3">
         <span className={`w-2 h-2 rounded-full ${valid ? "bg-emerald-500" : "bg-red-500"}`} />
         <span className="text-sm text-slate-400">{valid ? "No blocking errors" : `${errors.length} error(s)`}</span>

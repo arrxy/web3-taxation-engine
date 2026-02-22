@@ -49,7 +49,7 @@ export default function TransactionTimelineTable({ transactions }: Props) {
     <HudCard className="overflow-hidden">
       <div className="p-4 border-b border-[var(--borderSoft)] flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-[var(--text)]">Transaction timeline</h3>
+          <h3 className="text-base font-semibold text-[var(--text)]">Transaction timeline</h3>
           <p className="text-xs text-[var(--muted)] mt-0.5">Current fiscal year</p>
         </div>
         <div className="flex items-center gap-2">
@@ -107,21 +107,23 @@ export default function TransactionTimelineTable({ transactions }: Props) {
                 </HudTableRow>
                 {expandedId === tx.id && (
                   <tr className="border-t border-[var(--borderSoft)] bg-[var(--panel2)]">
-                    <td colSpan={5} className="px-4 py-3 text-xs text-[var(--muted)] break-all">
-                      {tx.txHash != null ? (
-                        <>Tx hash: {tx.txHash}</>
-                      ) : (
-                        <>ID: {tx.id}</>
-                      )}
-                      {tx.priceBoughtPerUnit != null && tx.priceBoughtPerUnit > 0 && (
-                        <> · Price (bought): {formatUsd(tx.priceBoughtPerUnit)} per unit {tx.assetOut}</>
-                      )}
-                      {tx.priceBoughtPerUnit == null && tx.priceUsd != null && tx.priceUsd > 0 && (
-                        <> · Price: {formatUsd(tx.priceUsd)}</>
-                      )}
-                      {(tx.priceBoughtPerUnit == null || tx.priceBoughtPerUnit <= 0) && (tx.priceUsd == null || tx.priceUsd <= 0) && (
-                        <> · Price unavailable</>
-                      )}
+                    <td colSpan={5} className="px-4 py-3 text-sm break-all">
+                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[var(--muted)]">
+                        {tx.txHash != null ? (
+                          <span><span className="font-bold text-[var(--text)]">Tx hash:</span> <span className="text-[var(--text)]/90">{tx.txHash}</span></span>
+                        ) : (
+                          <span><span className="font-bold text-[var(--text)]">ID:</span> <span className="text-[var(--text)]/90">{tx.id}</span></span>
+                        )}
+                        {tx.priceBoughtPerUnit != null && tx.priceBoughtPerUnit > 0 && (
+                          <span><span className="font-bold text-[var(--text)]">Price (bought):</span> <span className="text-[var(--text)]/90">{formatUsd(tx.priceBoughtPerUnit)} per unit {tx.assetOut}</span></span>
+                        )}
+                        {tx.priceBoughtPerUnit == null && tx.priceUsd != null && tx.priceUsd > 0 && (
+                          <span><span className="font-bold text-[var(--text)]">Price:</span> <span className="text-[var(--text)]/90">{formatUsd(tx.priceUsd)}</span></span>
+                        )}
+                        {(tx.priceBoughtPerUnit == null || tx.priceBoughtPerUnit <= 0) && (tx.priceUsd == null || tx.priceUsd <= 0) && (
+                          <span><span className="font-bold text-[var(--text)]">Price:</span> <span className="text-[var(--text)]/90">Unavailable</span></span>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 )}

@@ -5,6 +5,8 @@ import { simulateSellAll } from "../../recommendation-engine/simulation/sellAll"
 import { simulateSellX } from "../../recommendation-engine/simulation/sellXPercent";
 import { simulateHoldLonger } from "../../recommendation-engine/simulation/holdLonger";
 import { buildAISummary } from "../../recommendation-engine/ai/aiSummaryBuilder";
+import { buildSimulationCompliancePrompt, buildSimulationComplianceFallback } from "../../recommendation-engine/ai/buildSimulationCompliancePrompt";
+import { fetchClaudeComplianceInsights } from "../../compliance/ai/claudeClient";
 import { fetchAIInsights, buildFallbackInsights } from "../../recommendation-engine/nemotron";
 import { fetchMarketSnapshot } from "../../recommendation-engine/trueMarkets";
 import { simulateSellOverTime } from "../../recommendation-engine/simulation/selectedSelling";
@@ -71,9 +73,34 @@ export class SimulateController {
       aiInsights = buildFallbackInsights(aiSummary);
     }
 
+    const complianceContext = {
+      scenarioType,
+      months: monthsNum,
+      portfolioSummary,
+      selectedAssetSymbols: selectedAssetSymbols ?? result?.tokens ?? [],
+    };
+    let simulationComplianceInsights: { complianceBullets: string[] } = buildSimulationComplianceFallback(result, complianceContext);
+
+    try {
+      const compliancePrompt = buildSimulationCompliancePrompt(result, complianceContext);
+      const complianceText = await fetchClaudeComplianceInsights(compliancePrompt);
+      const trimmed = (complianceText ?? "").trim();
+      if (trimmed.startsWith("{")) {
+        const parsed = JSON.parse(trimmed) as { complianceBullets?: string[] };
+        if (Array.isArray(parsed?.complianceBullets) && parsed.complianceBullets.length > 0) {
+          simulationComplianceInsights = { complianceBullets: parsed.complianceBullets };
+        }
+      } else if (trimmed) {
+        simulationComplianceInsights = { complianceBullets: [trimmed.slice(0, 500)] };
+      }
+    } catch {
+      // Use fallback already set above
+    }
+
     return {
       scenarioResult: result,
       aiInsights,
+      simulationComplianceInsights,
     };
   }
 }

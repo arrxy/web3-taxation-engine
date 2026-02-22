@@ -13,7 +13,7 @@ export default function AuditTrailViewer({ transactions }: Props) {
 
   return (
     <HudCard className="overflow-hidden">
-      <h3 className="text-sm font-semibold text-[var(--text)] p-4 border-b border-[var(--borderSoft)]">Audit trail</h3>
+      <h3 className="text-base font-semibold text-[var(--text)] p-4 border-b border-[var(--borderSoft)]">Audit trail</h3>
       <div className="flex gap-2 p-2 border-b border-[var(--borderSoft)]">
         {(["raw", "normalized", "confidence"] as const).map((v) => (
           <button

@@ -4,9 +4,9 @@ import { AppStateProvider } from "@/state/AppState";
 import AppShell from "@/components/AppShell";
 
 export const metadata: Metadata = {
-  title: "Autonomous Crypto Tax & Liquidation Intelligence",
+  title: "CryptoAuditX",
   description:
-    "An AI system that reconstructs crypto transaction histories across wallets and exchanges, then recommends tax-aware liquidation strategies and compliance insights.",
+    "CryptoAuditX: An AI system that reconstructs crypto transaction histories across wallets and exchanges, then recommends tax-aware liquidation strategies and compliance insights.",
 };
 
 export default function RootLayout({

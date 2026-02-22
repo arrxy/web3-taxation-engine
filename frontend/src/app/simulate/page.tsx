@@ -33,7 +33,6 @@ export default function SimulatePage() {
   const [runError, setRunError] = useState<string | null>(null);
   const [claude, setClaude] = useState<AiInsight | null>(null);
   const [nemotron, setNemotron] = useState<AiInsight | null>(null);
-  const [august, setAugust] = useState<AiInsight | null>(null);
   const [running, setRunning] = useState(false);
 
   const { walletData } = useAppState();
@@ -100,14 +99,13 @@ export default function SimulatePage() {
     }
     setRunning(true);
     try {
-      const { result: res, claude: claudeFromApi, nemotron: nemotronFromApi, august: augustFromApi } = await runScenarioSimulation(input, walletData ?? undefined);
+      const { result: res, claude: claudeFromApi, nemotron: nemotronFromApi } = await runScenarioSimulation(input, walletData ?? undefined);
       setResult(res);
       setValidationMessage(null);
       if (claudeFromApi) setClaude(claudeFromApi);
       if (nemotronFromApi) setNemotron(nemotronFromApi);
-      if (augustFromApi) setAugust(augustFromApi);
       const portfolio = ingestToPortfolioSnapshot(walletData);
-      if (!claudeFromApi || !nemotronFromApi || !augustFromApi) {
+      if (!claudeFromApi || !nemotronFromApi) {
         const taxReport = await getTaxReport();
         const [nemotronRes, claudeRes] = await Promise.all([
           getNemotronInsights(portfolio, res, []),
@@ -115,7 +113,6 @@ export default function SimulatePage() {
         ]);
         if (!nemotronFromApi) setNemotron(nemotronRes);
         if (!claudeFromApi) setClaude(claudeRes);
-        if (!augustFromApi) setAugust(nemotronRes);
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Simulation failed. Please verify selected fields and try again.";
@@ -203,7 +200,7 @@ export default function SimulatePage() {
             {running ? "Running…" : "Run simulation"}
           </button>
           {validationMessage && (
-            <p className="text-xs text-amber-300">{validationMessage}</p>
+            <p className="text-xs text-[var(--magenta)]">{validationMessage}</p>
           )}
           {runError && (
             <p className="text-xs text-red-300">{runError}</p>
@@ -225,7 +222,7 @@ export default function SimulatePage() {
           )}
         </div>
         <div className="xl:col-span-3">
-          <SponsorTabs claude={claude} nemotron={nemotron} august={august} loading={running} />
+          <SponsorTabs claude={claude} nemotron={nemotron} loading={running} />
         </div>
       </div>
     </div>

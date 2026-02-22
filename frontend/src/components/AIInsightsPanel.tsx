@@ -27,7 +27,7 @@ export default function AIInsightsPanel({
   return (
     <div className="space-y-4">
       <div className="rounded-xl bg-slate-800/50 border border-slate-700/50 p-4">
-        <h3 className="text-sm font-semibold text-slate-200 flex items-center gap-2 mb-3">
+        <h3 className="text-base font-semibold text-slate-200 flex items-center gap-2 mb-3">
           <span>AI Portfolio Intelligence</span>
         </h3>
         <ul className="space-y-2 text-sm text-slate-400">
@@ -41,12 +41,12 @@ export default function AIInsightsPanel({
       </div>
 
       <div className="rounded-xl bg-slate-800/50 border border-slate-700/50 p-4">
-        <h3 className="text-sm font-semibold text-slate-200 mb-2">Strategy Explanation (Claude)</h3>
+        <h3 className="text-base font-semibold text-slate-200 mb-2">Strategy Explanation (Claude)</h3>
         <p className="text-sm text-slate-400 leading-relaxed">{claudeExplanation}</p>
       </div>
 
       <div className="rounded-xl bg-slate-800/50 border border-amber-500/50 p-4">
-        <h3 className="text-sm font-semibold text-amber-400 flex items-center gap-2 mb-2">
+        <h3 className="text-base font-semibold text-amber-400 flex items-center gap-2 mb-2">
           <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
             <path
               fillRule="evenodd"

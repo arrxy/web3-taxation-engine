@@ -35,7 +35,7 @@ export default function PortfolioCompositionChart({ holdings = [], totalValueUsd
 
   return (
     <HudCard className="p-4">
-      <h3 className="text-sm font-semibold text-[var(--cyan)] mb-4">Portfolio composition</h3>
+      <h3 className="text-base font-semibold text-[var(--cyan)] mb-4">Portfolio composition</h3>
       <ResponsiveContainer width="100%" height={200}>
         <PieChart>
           <Pie data={data} cx="50%" cy="50%" innerRadius={50} outerRadius={75} paddingAngle={2} dataKey="value" nameKey="name">
@@ -45,6 +45,8 @@ export default function PortfolioCompositionChart({ holdings = [], totalValueUsd
           </Pie>
           <Tooltip
             contentStyle={HUD_TOOLTIP}
+            labelStyle={{ color: "var(--text)" }}
+            itemStyle={{ color: "var(--text)" }}
             formatter={(v: number, _n: string, props: { payload?: { valueUsd?: number } }) =>
               props.payload?.valueUsd != null ? [formatUsd(props.payload.valueUsd) + ` (${v}%)`, ""] : [`${v}%`, ""]
             }

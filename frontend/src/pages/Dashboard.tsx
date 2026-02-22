@@ -41,7 +41,7 @@ export default function Dashboard() {
         </div>
       </section>
       <section className="mb-6">
-        <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider mb-3">
+        <h2 className="text-base font-semibold text-slate-300 uppercase tracking-wider mb-3">
           Transaction History
         </h2>
         <div className="rounded-xl border border-slate-700/50 overflow-hidden">

@@ -12,7 +12,7 @@ export default function PreviewTable({ rows, maxRows = 25 }: Props) {
   const show = rows.slice(0, maxRows);
   return (
     <div className="glass-card overflow-hidden">
-      <h3 className="text-sm font-semibold text-slate-200 p-4 border-b border-white/5">Preview (first {maxRows} normalized)</h3>
+      <h3 className="text-base font-semibold text-slate-200 p-4 border-b border-white/5">Preview (first {maxRows} normalized)</h3>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>

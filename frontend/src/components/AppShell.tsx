@@ -12,8 +12,8 @@ import StaticParticles from "@/components/ui/StaticParticles";
 
 const NAV = [
   { href: "/portfolio", label: "Portfolio" },
-  { href: "/simulate", label: "Simulate" },
   { href: "/compliance", label: "Compliance" },
+  { href: "/simulate", label: "Simulate" },
 ];
 
 function StatusPill({ status }: { status: "ready" | "processing" | "needs_review" }) {
@@ -38,7 +38,7 @@ function formatLastUpdate(d: Date | null) {
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { hasUploaded, setHasUploaded, status, lastPriceUpdate, explainability, explainabilityOpen, setExplainabilityOpen } = useAppState();
+  const { hasUploaded, setHasUploaded, status, lastPriceUpdate } = useAppState();
 
   const handleStartOver = () => {
     setHasUploaded(false);
@@ -90,7 +90,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <Link href="/portfolio" className="flex items-center gap-2 text-[var(--text)] font-semibold tracking-tight transition-all duration-200 hover:scale-105">
               <span className="w-9 h-9 rounded-md border border-[var(--borderCyan)] bg-[var(--cyan)]/10 flex items-center justify-center text-[var(--cyan)] text-sm shadow-[0_0_14px_var(--glowCyan)]">₿</span>
               <span className="hidden sm:inline font-[var(--font-orbitron)] text-sm md:text-base uppercase tracking-[0.16em] gradient-text">
-                Crypto Tax Engine
+                cryptoAuditX
               </span>
             </Link>
             <StatusPill status={status} />
@@ -115,13 +115,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
           <div className="flex items-center gap-3">
             <span className="hidden md:inline text-xs text-[var(--muted)] font-[var(--font-orbitron)] tracking-[0.08em]">Last price: {formatLastUpdate(lastPriceUpdate)}</span>
-            <HudButton
-              variant={explainabilityOpen ? "primary" : "secondary"}
-              onClick={() => setExplainabilityOpen(!explainabilityOpen)}
-              className="text-xs py-1.5 px-3"
-            >
-              Explain
-            </HudButton>
             <HudButton variant="ghost" onClick={handleStartOver} className="text-xs py-1.5 px-3">
               Start over
             </HudButton>
@@ -153,69 +146,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <main className="flex-1 flex min-w-0 relative z-10">
           <div className="flex-1 p-4 md:p-6 overflow-auto">
             <div className="max-w-[1320px] mx-auto">{children}</div>
-          </div>
-
-          {/* Explainability Drawer */}
-          <div
-            className={`shrink-0 border-l border-[var(--borderSoft)] transition-all duration-300 overflow-hidden ${explainabilityOpen ? "w-80" : "w-0"}`}
-            style={{ minWidth: explainabilityOpen ? 320 : 0 }}
-          >
-            <div className="h-full w-80 border-l border-[var(--borderCyan)] bg-[var(--panel3)] backdrop-blur-xl p-4 overflow-y-auto rounded-l-lg">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-sm font-semibold text-[var(--text)] font-[var(--font-orbitron)] uppercase tracking-[0.1em]">Explainability</h3>
-                <button type="button" onClick={() => setExplainabilityOpen(false)} className="text-[var(--muted)] hover:text-[var(--text)]">
-                  ✕
-                </button>
-              </div>
-              {explainability ? (
-                <div className="space-y-4 text-sm">
-                  {explainability.title && <p className="font-medium text-[var(--text)]">{explainability.title}</p>}
-                  {(() => {
-                    const exclude = ["portfolio snapshot", "transactions", "scenario result", "price history"];
-                    const filtered = (explainability.inputsUsed ?? []).filter((i) => !exclude.includes(i.toLowerCase()));
-                    return filtered.length > 0 ? (
-                      <div>
-                        <p className="text-[var(--muted)] text-xs uppercase tracking-wider mb-1">Inputs used</p>
-                        <div className="flex flex-wrap gap-1">
-                          {filtered.map((i) => (
-                            <span key={i} className="px-2 py-0.5 rounded bg-[var(--panel2)] text-[var(--text)] text-xs border border-[var(--borderSoft)]">{i}</span>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null;
-                  })()}
-                  {explainability.assumptions && explainability.assumptions.length > 0 && (
-                    <div>
-                      <p className="text-[var(--muted)] text-xs uppercase tracking-wider mb-1">Assumptions</p>
-                      <ul className="list-disc list-inside text-[var(--muted)] space-y-0.5">
-                        {explainability.assumptions.map((a, i) => (
-                          <li key={i}>{a}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  {explainability.coveragePercent != null && (
-                    <p className="text-[var(--muted)]">Coverage: <span className="text-[var(--cyan)]">{explainability.coveragePercent}%</span></p>
-                  )}
-                  {explainability.timestamp && (
-                    <p className="text-[var(--muted)] text-xs">Updated: {new Date(explainability.timestamp).toLocaleString()}</p>
-                  )}
-                  {explainability.aiInsight && (
-                    <div className="pt-2 border-t border-[var(--borderSoft)]">
-                      <p className="text-[var(--muted)] text-xs uppercase tracking-wider mb-1">AI ({explainability.aiInsight.sponsor})</p>
-                      {explainability.aiInsight.error && <p className="text-amber-400 text-xs">{explainability.aiInsight.error}</p>}
-                      <ul className="list-disc list-inside text-[var(--muted)] text-xs space-y-0.5">
-                        {(explainability.aiInsight.summaryBullets || []).slice(0, 3).map((b, i) => (
-                          <li key={i}>{b}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <p className="text-[var(--muted)] text-sm">Select an AI output or metric to see inputs, assumptions, and coverage.</p>
-              )}
-            </div>
           </div>
         </main>
       </div>

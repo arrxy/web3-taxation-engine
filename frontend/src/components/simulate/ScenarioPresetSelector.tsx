@@ -17,7 +17,7 @@ type Props = {
 export default function ScenarioPresetSelector({ value, onChange }: Props) {
   return (
     <HudCard className="p-5">
-      <h3 className="text-sm font-semibold text-[var(--text)] mb-4">Preset</h3>
+      <h3 className="text-base font-semibold text-[var(--text)] mb-4">Preset</h3>
       <div className="flex flex-wrap gap-2">
         {PRESETS.map((p) => (
           <button

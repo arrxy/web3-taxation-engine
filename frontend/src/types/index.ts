@@ -119,6 +119,7 @@ export interface RiskFlag {
 
 export interface ComplianceReport {
   asOf: string;
+  complianceScore?: number;
   auditRiskScore: number; // 0-100
   flags: RiskFlag[];
   missingPriceCount: number;
@@ -170,6 +171,8 @@ export interface IngestTransaction {
 
 export interface IngestResponse {
   accountDetails: {
+    address?: string;
+    walletAddress?: string;
     tokens: IngestToken[];
     totalCurrentUSD: number;
   };

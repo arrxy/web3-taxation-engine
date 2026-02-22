@@ -56,17 +56,19 @@ export default function TaxableEventsBreakdownChart({ transactions = [] }: Props
   const chartData = data.every((d) => d.count === 0) ? FALLBACK_DATA : data;
 
   return (
-    <HudCard className="p-4">
-      <h3 className="text-sm font-semibold text-[var(--cyan)] mb-4">Taxable events breakdown</h3>
-      <ResponsiveContainer width="100%" height={180}>
-        <BarChart data={chartData} margin={{ top: 5, right: 5, left: 0, bottom: 5 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke={HUD_GRID} />
-          <XAxis dataKey="type" stroke="var(--muted)" tick={{ fontSize: 11, fill: "var(--muted)" }} />
-          <YAxis stroke="var(--muted)" tick={{ fontSize: 11, fill: "var(--muted)" }} />
-          <Tooltip contentStyle={HUD_TOOLTIP} />
-          <Bar dataKey="count" fill="rgba(34, 211, 238, 0.5)" stroke="var(--cyan)" radius={[4, 4, 0, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
+    <HudCard className="p-4 h-full flex flex-col">
+      <h3 className="text-base font-semibold text-[var(--cyan)] mb-6">Taxable events breakdown</h3>
+      <div className="flex-1 flex justify-center items-center min-h-0">
+        <ResponsiveContainer width="100%" height={180}>
+          <BarChart data={chartData} margin={{ top: 5, right: 5, left: 0, bottom: 5 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke={HUD_GRID} />
+            <XAxis dataKey="type" stroke="var(--muted)" tick={{ fontSize: 11, fill: "var(--muted)" }} />
+            <YAxis stroke="var(--muted)" tick={{ fontSize: 11, fill: "var(--muted)" }} />
+            <Tooltip contentStyle={HUD_TOOLTIP} />
+            <Bar dataKey="count" fill="rgba(34, 211, 238, 0.5)" stroke="var(--cyan)" radius={[4, 4, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
     </HudCard>
   );
 }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const NEMOTRON_BASE_URL = "https://integrate.api.nvidia.com/v1";
-const NEMOTRON_MODEL = "nvidia/nvidia-nemotron-nano-9b-v2";
+const NEMOTRON_MODEL = "nvidia/nemotron-3-nano-30b-a3b";
 
 function buildPrompt(summary: unknown): string {
   return `
@@ -47,8 +47,7 @@ export async function POST(request: NextRequest) {
   const apiKey = process.env.NEMOTRON_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
-      { error: "NEMOTRON_API_KEY not configured" },
-      { status: 503 }
+      fallbackNemotronPayload("NEMOTRON_API_KEY not set. Add it to .env.local for live AI insights.")
     );
   }
 
@@ -89,14 +88,17 @@ export async function POST(request: NextRequest) {
     });
 
     const raw = await res.text();
+    if (!res.ok) {
+      console.error("[nemotron] NVIDIA API error:", res.status, raw?.slice(0, 400));
+      return NextResponse.json(fallbackNemotronPayload("NVIDIA API unavailable or rate-limited. Using fallback insights."));
+    }
+
     let data: unknown;
     try {
       data = raw ? JSON.parse(raw) : {};
     } catch {
-      return NextResponse.json(
-        { error: "Nemotron API returned invalid JSON", detail: raw?.slice(0, 300) },
-        { status: 502 }
-      );
+      console.error("[nemotron] Invalid JSON from NVIDIA:", raw?.slice(0, 300));
+      return NextResponse.json(fallbackNemotronPayload("Nemotron returned invalid JSON. Using fallback insights."));
     }
 
     const parsed = parseNemotronResponse(data);
@@ -117,9 +119,20 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     const message = err instanceof Error ? err.message : "Request failed";
     console.error("[nemotron] Error:", message);
-    return NextResponse.json(
-      { error: "Nemotron inference failed", detail: message },
-      { status: 502 }
-    );
+    return NextResponse.json(fallbackNemotronPayload(message));
   }
+}
+
+function fallbackNemotronPayload(reason: string): Record<string, unknown> {
+  return {
+    sponsor: "nemotron",
+    timestamp: new Date().toISOString(),
+    coveragePercent: 0,
+    inputsUsed: ["portfolio snapshot"],
+    summaryBullets: [
+      "Review your holdings for tax efficiency and consider holding periods for long-term rates.",
+      "Check cost basis and unrealized gains before year-end.",
+    ],
+    error: reason,
+  };
 }

@@ -52,7 +52,7 @@ export default function GainsOverTimeChart({ transactions = [] }: Props) {
 
   return (
     <HudCard className="p-4">
-      <h3 className="text-sm font-semibold text-[var(--cyan)] mb-1">Gains over time (YTD)</h3>
+      <h3 className="text-base font-semibold text-[var(--cyan)] mb-1">Gains over time (YTD)</h3>
       <div className="flex flex-wrap gap-4 mb-3 text-xs text-[var(--muted)]">
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-3 h-0.5 rounded-full bg-[var(--magenta)]" aria-hidden />
@@ -78,7 +78,7 @@ export default function GainsOverTimeChart({ transactions = [] }: Props) {
           <CartesianGrid strokeDasharray="3 3" stroke={HUD_GRID} />
           <XAxis dataKey="month" stroke="var(--muted)" tick={HUD_AXIS} />
           <YAxis stroke="var(--muted)" tick={HUD_AXIS} tickFormatter={(v) => (v >= 1000 ? `$${(v / 1000).toFixed(1)}k` : `$${Number(v)}`)} />
-          <Tooltip contentStyle={HUD_TOOLTIP} labelStyle={{ color: "var(--muted)" }} formatter={(v: number) => [formatUsd(v), ""]} />
+          <Tooltip contentStyle={HUD_TOOLTIP} labelStyle={{ color: "var(--text)" }} itemStyle={{ color: "var(--text)" }} formatter={(v: number) => [formatUsd(v), ""]} />
           <Area type="monotone" dataKey="invested" stroke="var(--magenta)" fill="url(#investedGrad)" strokeWidth={2} name="Invested" />
           <Area type="monotone" dataKey="received" stroke="var(--teal)" fill="url(#receivedGrad)" strokeWidth={2} name="Received" />
         </AreaChart>

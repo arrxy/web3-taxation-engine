@@ -35,7 +35,7 @@ const PANELS = [
   },
   {
     title: "Reporting",
-    value: "Live 00",
+    value: "Live PnL",
     sub: "Real-time",
     side: "right",
     top: "62%",
@@ -176,7 +176,7 @@ export default function LandingPage() {
           className="text-4xl md:text-6xl font-[var(--font-orbitron)] tracking-tight gradient-text opacity-0"
           style={{ animation: "fade-in-up 0.7s ease-out 0.1s forwards", textShadow: "0 0 24px var(--glowCyan), 0 0 52px var(--glowCyan)" }}
         >
-          Autonomous Crypto Tax & Liquidation Intelligence
+          CryptoAuditX
         </h1>
 
         <p
@@ -199,7 +199,7 @@ export default function LandingPage() {
           style={{ animation: "fade-in 0.6s ease-out 0.42s forwards" }}
         >
           {[
-            "Reconstruct transactions from Binance, Phantom, Jupiter",
+            "Reconstruct transactions from user wallets",
             "Tax estimates and scenario simulation",
             "AI strategy and compliance insights",
           ].map((text, i) => (
@@ -219,7 +219,7 @@ export default function LandingPage() {
 
         <form
           onSubmit={handleSubmit}
-          className="w-full max-w-2xl mx-auto pt-6 opacity-0 flex flex-col sm:flex-row gap-3"
+          className="w-full max-w-2xl mx-auto pt-2 opacity-0 flex flex-col sm:flex-row gap-3"
           style={{ animation: "fade-in-up 0.6s ease-out 0.62s forwards" }}
         >
           <div className="flex-1 min-w-0 rounded-xl overflow-hidden border border-[var(--borderSoft)]/60 shadow-[0_0_24px_rgba(57,243,255,0.08)]">

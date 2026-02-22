@@ -83,7 +83,7 @@ private buildAccountDetails(txns: UnifiedTransaction[]) {
   return balances;
 }
 
-async buildAccountSummary(txns: UnifiedTransaction[]) {
+async buildAccountSummary(txns: UnifiedTransaction[], walletAddress?: string) {
 
   // 1️⃣ enrich historical USD first
   txns = await this.populateUSDValues(txns);
@@ -126,6 +126,8 @@ async buildAccountSummary(txns: UnifiedTransaction[]) {
 
   return {
     accountDetails: {
+      address: walletAddress ?? "",
+      walletAddress: walletAddress ?? "",
       tokens,
       totalCurrentUSD
     },
@@ -176,7 +178,7 @@ async ingest(data: { chain?: SupportedChain; address: string }): Promise<{ trans
       try {
         const solanaAdapter = new SolanaAdapter();
         const txns = await solanaAdapter.fetchAndNormalize(address);
-        return await this.buildAccountSummary(txns);
+        return await this.buildAccountSummary(txns, address);
       } catch (e: any) {
         const status = e?.response?.status;
         if (status === 429) {
@@ -230,7 +232,7 @@ async ingest(data: { chain?: SupportedChain; address: string }): Promise<{ trans
         console.log('Unexpected error in multi-chain ingestion:', err);
       }
 
-      return this.buildAccountSummary(txns);
+      return this.buildAccountSummary(txns, address);
   }
 
     const rpcUrl = rpcMap[chain];
@@ -238,7 +240,7 @@ async ingest(data: { chain?: SupportedChain; address: string }): Promise<{ trans
     if (rpcUrl) {
       const evmAdapter = new EvmAdapter(rpcUrl);
       let txns_ = await evmAdapter.fetchAndNormalize(address);
-      return this.buildAccountSummary(txns_);
+      return this.buildAccountSummary(txns_, address);
     }
     throw new BadRequestException(`Unsupported chain: ${chain}`);
   }
