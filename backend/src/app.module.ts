@@ -3,6 +3,7 @@ import * as path from "path";
 import { ConfigModule } from '@nestjs/config';
 import { IngestionModule } from './ingestion/ingestion.module';
 import { SimulateModule } from "./api/simulate/simulate.module";
+import { ComplianceModule } from "./api/compliance/compliance.module";
 
 
 @Module({
@@ -13,6 +14,7 @@ import { SimulateModule } from "./api/simulate/simulate.module";
     }),
     IngestionModule,
     SimulateModule,
+    ComplianceModule,
   ],
 })
 
